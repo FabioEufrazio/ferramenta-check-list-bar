@@ -49,27 +49,31 @@ function sanitizeFileName(name: string): string {
 function drawSheetHeader(doc: jsPDF, config: SheetRenderConfig, isContinuation: boolean): number {
   let y = MARGIN_TOP;
 
-  // Badge pill
+  // Badge pill — same 14pt bold uppercase size as the title below, with clean spacing
+  const pillWidth = 34;
+  const pillHeight = 9;
+
   doc.setFillColor(...COLOR_ACCENT_SOFT);
   doc.setDrawColor(...COLOR_ACCENT);
-  doc.setLineWidth(0.3);
-  doc.roundedRect(MARGIN_X, y, 24, 6.5, 1.5, 1.5, 'FD');
+  doc.setLineWidth(0.35);
+  doc.roundedRect(MARGIN_X, y, pillWidth, pillHeight, 1.8, 1.8, 'FD');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(14);
   doc.setTextColor(...COLOR_ACCENT);
-  doc.text(config.badge, MARGIN_X + 12, y + 4.4, { align: 'center' });
+  doc.text(config.badge, MARGIN_X + pillWidth / 2, y + 6.4, { align: 'center' });
 
   // Model name subtle top right
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  doc.setFontSize(8.5);
   doc.setTextColor(...COLOR_INK_MUTED);
   const topRightLabel = isContinuation
     ? `${config.modelName} (continuação)`
     : config.modelName;
-  doc.text(topRightLabel, PAGE_WIDTH - MARGIN_X, y + 4.4, { align: 'right' });
+  doc.text(topRightLabel, PAGE_WIDTH - MARGIN_X, y + 6, { align: 'right' });
 
-  y += 10.5;
+  // Clear gap below pill (9mm pill + 4mm gap + 5mm cap height = 18mm)
+  y += 18;
 
   // Sheet Main Title
   doc.setFont('helvetica', 'bold');

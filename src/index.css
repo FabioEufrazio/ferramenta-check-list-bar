@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #f6f5f2;
+    color: #141413;
+  }
+}
+
+/* 5-line ruled paper effect for shift observations */
+.lined-paper {
+  background-color: #ffffff;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    #e2e0d8 31px,
+    #e2e0d8 32px
+  );
+  line-height: 32px;
+  min-height: 160px; /* 5 lines x 32px */
+  background-attachment: local;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f6f5f2;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d6d3c9;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b9b5a7;
+}

@@ -16,7 +16,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import type { SheetKey, Task } from '../types/checklist';
-import { BLANK_DATE_PLACEHOLDER, BLANK_RESPONSIBLE_PLACEHOLDER, getTodayISO } from '../utils/dateUtils';
+import { getTodayISO } from '../utils/dateUtils';
 import { TaskRow } from './TaskRow';
 
 interface SheetCardProps {
@@ -119,11 +119,6 @@ export const SheetCard: React.FC<SheetCardProps> = ({
               onChange={(e) => onDateChange(e.target.value)}
               className="font-mono text-xs sm:text-sm text-inkmain bg-paperbg/50 border border-sheetborder rounded-md px-2 py-1 focus:border-accent focus:bg-white focus:outline-none"
             />
-            {!date && (
-              <span className="font-mono text-xs text-inkmuted">
-                ({BLANK_DATE_PLACEHOLDER})
-              </span>
-            )}
             <button
               type="button"
               onClick={() => onDateChange(getTodayISO())}
@@ -154,7 +149,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
               type="text"
               value={responsible}
               onChange={(e) => onResponsibleChange(e.target.value)}
-              placeholder={BLANK_RESPONSIBLE_PLACEHOLDER}
+              placeholder="Nome do responsável"
               className="flex-1 min-w-0 text-xs sm:text-sm text-inkmain bg-transparent border-b border-sheetborder focus:border-accent focus:outline-none py-0.5 placeholder:text-inkmuted/70"
             />
           </div>

@@ -44,9 +44,14 @@ function sanitizeFileName(name: string): string {
   return cleaned || 'Modelo';
 }
 
-function drawSheetHeader(doc: jsPDF, config: SheetRenderConfig, isContinuation: boolean): number {
+function drawSheetHeader(
+  doc: jsPDF,
+  config: SheetRenderConfig,
+  sheetPage: number,
+  isContinuation: boolean
+): number {
   let y = MARGIN_TOP;
-  const sheetNumber = String(doc.getNumberOfPages()).padStart(2, '0');
+  const sheetNumber = String(sheetPage).padStart(2, '0');
   const sheetBadge = `FOLHA ${sheetNumber}`;
 
   // Compact uppercase sheet label (no box/rectangle) + model name on the right
@@ -190,7 +195,8 @@ function drawFooter(doc: jsPDF, observations: string, startY: number): void {
 }
 
 function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
-  let y = drawSheetHeader(doc, config, false);
+  let sheetPage = 1;
+  let y = drawSheetHeader(doc, config, sheetPage, false);
   y = drawTableHeader(doc, y);
   let hasContinuationPage = false;
 
@@ -239,8 +245,9 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
 
       if (y + rowH > maxBodyY - 2) {
         doc.addPage();
+        sheetPage += 1;
         hasContinuationPage = true;
-        y = drawSheetHeader(doc, config, true);
+        y = drawSheetHeader(doc, config, sheetPage, true);
         y = drawTableHeader(doc, y);
       }
 
@@ -291,8 +298,9 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
   // Ensure footer fits on current page; otherwise add continuation page
   if (y + FOOTER_BLOCK_HEIGHT + 4 > maxBodyY) {
     doc.addPage();
+    sheetPage += 1;
     hasContinuationPage = true;
-    y = drawSheetHeader(doc, config, true);
+    y = drawSheetHeader(doc, config, sheetPage, true);
   }
 
   // On page 1, anchor footer cleanly to bottom; on continuation pages, place right below content to avoid giant blank gaps

@@ -26,7 +26,6 @@ const COL_TASK = CONTENT_WIDTH - COL_OK - COL_SECTOR - COL_VISTO; // 114mm
 const FOOTER_BLOCK_HEIGHT = 48; // Compact observations (5 lines) + signatures block
 
 interface SheetRenderConfig {
-  badge: string;
   title: string;
   modelName: string;
   date: string;
@@ -47,12 +46,14 @@ function sanitizeFileName(name: string): string {
 
 function drawSheetHeader(doc: jsPDF, config: SheetRenderConfig, isContinuation: boolean): number {
   let y = MARGIN_TOP;
+  const sheetNumber = String(doc.getNumberOfPages()).padStart(2, '0');
+  const sheetBadge = `FOLHA ${sheetNumber}`;
 
   // Compact uppercase sheet label (no box/rectangle) + model name on the right
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11.5);
   doc.setTextColor(...COLOR_ACCENT);
-  doc.text(config.badge, MARGIN_X, y + 4);
+  doc.text(sheetBadge, MARGIN_X, y + 4);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
@@ -311,9 +312,8 @@ export function buildChecklistPdf(model: ChecklistModel): {
     format: 'a4',
   });
 
-  // Page 1: Folha 01 — Abertura
+  // Page 1+: Checklist de Abertura (numbered sequentially: FOLHA 01, FOLHA 02...)
   renderSheet(doc, {
-    badge: 'FOLHA 01',
     title: 'CHECKLIST DE ABERTURA DO BAR',
     modelName: model.modelName,
     date: model.date,
@@ -322,10 +322,9 @@ export function buildChecklistPdf(model: ChecklistModel): {
     observations: model.openObservations,
   });
 
-  // Mandatory page break for Folha 02 — Fechamento
+  // Mandatory page break for Checklist de Fechamento (continues sequential FOLHA numbering)
   doc.addPage();
   renderSheet(doc, {
-    badge: 'FOLHA 02',
     title: 'CHECKLIST DE FECHAMENTO DO BAR',
     modelName: model.modelName,
     date: model.date,

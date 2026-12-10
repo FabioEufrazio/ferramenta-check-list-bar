@@ -15,7 +15,6 @@ const COLOR_INK_MUTED: [number, number, number] = [92, 91, 87]; // #5C5B57
 const COLOR_BORDER: [number, number, number] = [210, 207, 198]; // #D2CFC6
 const COLOR_ROW_DIVIDER: [number, number, number] = [226, 224, 216]; // #E2E0D8
 const COLOR_ACCENT: [number, number, number] = [180, 83, 9]; // #B45309
-const COLOR_ACCENT_SOFT: [number, number, number] = [254, 243, 199]; // #FEF3C7
 const COLOR_HEADER_BG: [number, number, number] = [246, 245, 242]; // #F6F5F2
 
 // Column widths summing to 182mm
@@ -49,39 +48,29 @@ function sanitizeFileName(name: string): string {
 function drawSheetHeader(doc: jsPDF, config: SheetRenderConfig, isContinuation: boolean): number {
   let y = MARGIN_TOP;
 
-  // Badge pill — same 14pt bold uppercase size as the title below, with clean spacing
-  const pillWidth = 34;
-  const pillHeight = 9;
-
-  doc.setFillColor(...COLOR_ACCENT_SOFT);
-  doc.setDrawColor(...COLOR_ACCENT);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(MARGIN_X, y, pillWidth, pillHeight, 1.8, 1.8, 'FD');
-
+  // Compact uppercase sheet label (no box/rectangle) + model name on the right
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
+  doc.setFontSize(11.5);
   doc.setTextColor(...COLOR_ACCENT);
-  doc.text(config.badge, MARGIN_X + pillWidth / 2, y + 6.4, { align: 'center' });
+  doc.text(config.badge, MARGIN_X, y + 4);
 
-  // Model name subtle top right
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...COLOR_INK_MUTED);
   const topRightLabel = isContinuation
     ? `${config.modelName} (continuação)`
     : config.modelName;
-  doc.text(topRightLabel, PAGE_WIDTH - MARGIN_X, y + 6, { align: 'right' });
+  doc.text(topRightLabel, PAGE_WIDTH - MARGIN_X, y + 4, { align: 'right' });
 
-  // Clear gap below pill (9mm pill + 4mm gap + 5mm cap height = 18mm)
-  y += 18;
+  y += 9.5;
 
   // Sheet Main Title
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
+  doc.setFontSize(13);
   doc.setTextColor(...COLOR_INK_MAIN);
   doc.text(config.title, MARGIN_X, y);
 
-  y += 4;
+  y += 3;
 
   // Accent rule
   doc.setDrawColor(...COLOR_INK_MAIN);

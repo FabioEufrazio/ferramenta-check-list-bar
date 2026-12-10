@@ -130,7 +130,8 @@ export default function App() {
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const statusTimerRef = useRef<number | null>(null);
 
-  // Local draft fields for smooth typing + debounced Firestore persistence
+  // Local draft fields for smooth typing + immediate UI feedback
+  const [localDate, setLocalDate] = useState('');
   const [localResponsible, setLocalResponsible] = useState('');
   const [localOpenObs, setLocalOpenObs] = useState('');
   const [localCloseObs, setLocalCloseObs] = useState('');
@@ -235,11 +236,13 @@ export default function App() {
   // Keep local draft fields synced when activeModel changes or updates remotely
   useEffect(() => {
     if (!activeModel) return;
+    setLocalDate(activeModel.date);
     setLocalResponsible(activeModel.responsible);
     setLocalOpenObs(activeModel.openObservations);
     setLocalCloseObs(activeModel.closeObservations);
   }, [
     activeModel?.id,
+    activeModel?.date,
     activeModel?.responsible,
     activeModel?.openObservations,
     activeModel?.closeObservations,
@@ -611,11 +614,21 @@ export default function App() {
     }
   };
 
+  const handleDateChange = (nextDate: string) => {
+    setLocalDate(nextDate);
+    if (!user || !activeModel) return;
+    updateModel(user.uid, activeModel.id, { date: nextDate }).catch((err) => {
+      console.error(err);
+      showStatusToast('Erro ao salvar a data.');
+    });
+  };
+
   // Export & Print PDF (using latest local draft values)
   const buildModelSnapshotForPdf = (): ChecklistModel | null => {
     if (!activeModel) return null;
     return {
       ...activeModel,
+      date: localDate,
       responsible: localResponsible,
       openObservations: localOpenObs,
       closeObservations: localCloseObs,
@@ -780,6 +793,7 @@ export default function App() {
               models={models}
               activeModel={{
                 ...activeModel,
+                date: localDate,
                 responsible: localResponsible,
               }}
               viewMode={viewMode}
@@ -807,7 +821,7 @@ export default function App() {
               }}
               onRestoreDefaults={handleRequestRestoreDefaults}
               onDeleteModel={handleRequestDeleteModel}
-              onDateChange={(date) => updateModel(user.uid, activeModel.id, { date })}
+              onDateChange={handleDateChange}
               onResponsibleChange={(val) => {
                 setLocalResponsible(val);
                 scheduleModelFieldUpdate('responsible', val);
@@ -826,18 +840,23 @@ export default function App() {
               className={
                 viewMode === 'split'
                   ? 'grid grid-cols-1 xl:grid-cols-2 gap-6 items-start'
-                  : 'max-w-4xl mx-auto w-full'
+                  : 'w-full'
               }
             >
               {(viewMode === 'open' || viewMode === 'split') && (
                 <SheetCard
                   sheet="open"
-                  date={activeModel.date}
+                  date={localDate}
                   responsible={localResponsible}
                   tasks={visibleOpenTasks}
                   allSheetTasksCount={activeModel.openTasks.length}
                   isFiltered={selectedSectorFilter !== 'ALL'}
                   observations={localOpenObs}
+                  onDateChange={handleDateChange}
+                  onResponsibleChange={(val) => {
+                    setLocalResponsible(val);
+                    scheduleModelFieldUpdate('responsible', val);
+                  }}
                   onObservationsChange={(val) => {
                     setLocalOpenObs(val);
                     scheduleModelFieldUpdate('openObservations', val);
@@ -854,12 +873,17 @@ export default function App() {
               {(viewMode === 'close' || viewMode === 'split') && (
                 <SheetCard
                   sheet="close"
-                  date={activeModel.date}
+                  date={localDate}
                   responsible={localResponsible}
                   tasks={visibleCloseTasks}
                   allSheetTasksCount={activeModel.closeTasks.length}
                   isFiltered={selectedSectorFilter !== 'ALL'}
                   observations={localCloseObs}
+                  onDateChange={handleDateChange}
+                  onResponsibleChange={(val) => {
+                    setLocalResponsible(val);
+                    scheduleModelFieldUpdate('responsible', val);
+                  }}
                   onObservationsChange={(val) => {
                     setLocalCloseObs(val);
                     scheduleModelFieldUpdate('closeObservations', val);

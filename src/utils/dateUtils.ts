@@ -1,4 +1,4 @@
-export const BLANK_DATE_PLACEHOLDER = '____/____/20____';
+export const BLANK_DATE_PLACEHOLDER = '__/__/20__';
 export const BLANK_RESPONSIBLE_PLACEHOLDER = '______________________________';
 
 /**

@@ -195,7 +195,7 @@ export const ModelToolbar: React.FC<ModelToolbarProps> = ({
               type="button"
               onClick={() => onDateChange('')}
               className="rounded-lg border border-sheetborder bg-white px-3 py-2 text-xs font-medium text-inkmuted hover:text-inkmain hover:bg-paperbg transition-colors"
-              title="Deixar em branco para preenchimento à caneta (____/____/20____)"
+              title="Deixar em branco para preenchimento à caneta (__/__/20__)"
             >
               Em branco
             </button>

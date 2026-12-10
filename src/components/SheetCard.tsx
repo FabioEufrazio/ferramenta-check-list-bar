@@ -16,7 +16,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import type { SheetKey, Task } from '../types/checklist';
-import { formatDateBR, formatResponsibleDisplay } from '../utils/dateUtils';
+import { BLANK_DATE_PLACEHOLDER, BLANK_RESPONSIBLE_PLACEHOLDER, getTodayISO } from '../utils/dateUtils';
 import { TaskRow } from './TaskRow';
 
 interface SheetCardProps {
@@ -27,6 +27,8 @@ interface SheetCardProps {
   allSheetTasksCount: number;
   isFiltered: boolean;
   observations: string;
+  onDateChange: (value: string) => void;
+  onResponsibleChange: (value: string) => void;
   onObservationsChange: (value: string) => void;
   onToggleTask: (sheet: SheetKey, taskId: string) => void;
   onReorderTasks: (sheet: SheetKey, orderedTasks: Task[]) => void;
@@ -44,6 +46,8 @@ export const SheetCard: React.FC<SheetCardProps> = ({
   allSheetTasksCount,
   isFiltered,
   observations,
+  onDateChange,
+  onResponsibleChange,
   onObservationsChange,
   onToggleTask,
   onReorderTasks,
@@ -99,24 +103,60 @@ export const SheetCard: React.FC<SheetCardProps> = ({
           {title}
         </h2>
 
-        {/* Strictly ONLY Data and Responsável */}
+        {/* Strictly ONLY Data and Responsável — editable directly on sheet */}
         <div className="mt-4 pt-3 border-t border-sheetborder grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
-          <div className="flex items-baseline gap-2 min-w-0">
-            <span className="font-bold uppercase tracking-wider text-[11px] text-inkmuted shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <label
+              htmlFor={`sheet-date-${sheet}`}
+              className="font-bold uppercase tracking-wider text-[11px] text-inkmuted shrink-0"
+            >
               Data:
-            </span>
-            <span className="font-mono text-inkmain truncate">
-              {formatDateBR(date)}
-            </span>
+            </label>
+            <input
+              id={`sheet-date-${sheet}`}
+              type="date"
+              value={date}
+              onChange={(e) => onDateChange(e.target.value)}
+              className="font-mono text-xs sm:text-sm text-inkmain bg-paperbg/50 border border-sheetborder rounded-md px-2 py-1 focus:border-accent focus:bg-white focus:outline-none"
+            />
+            {!date && (
+              <span className="font-mono text-xs text-inkmuted">
+                ({BLANK_DATE_PLACEHOLDER})
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => onDateChange(getTodayISO())}
+              className="text-[11px] font-semibold text-accent hover:text-accent-hover underline underline-offset-2"
+            >
+              Hoje
+            </button>
+            {date && (
+              <button
+                type="button"
+                onClick={() => onDateChange('')}
+                className="text-[11px] text-inkmuted hover:text-inkmain underline underline-offset-2"
+              >
+                Limpar
+              </button>
+            )}
           </div>
 
-          <div className="flex items-baseline gap-2 min-w-0">
-            <span className="font-bold uppercase tracking-wider text-[11px] text-inkmuted shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <label
+              htmlFor={`sheet-resp-${sheet}`}
+              className="font-bold uppercase tracking-wider text-[11px] text-inkmuted shrink-0"
+            >
               Responsável:
-            </span>
-            <span className="text-inkmain truncate">
-              {formatResponsibleDisplay(responsible)}
-            </span>
+            </label>
+            <input
+              id={`sheet-resp-${sheet}`}
+              type="text"
+              value={responsible}
+              onChange={(e) => onResponsibleChange(e.target.value)}
+              placeholder={BLANK_RESPONSIBLE_PLACEHOLDER}
+              className="flex-1 min-w-0 text-xs sm:text-sm text-inkmain bg-transparent border-b border-sheetborder focus:border-accent focus:outline-none py-0.5 placeholder:text-inkmuted/70"
+            />
           </div>
         </div>
       </div>

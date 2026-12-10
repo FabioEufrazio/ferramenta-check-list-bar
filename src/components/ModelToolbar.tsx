@@ -83,7 +83,7 @@ export const ModelToolbar: React.FC<ModelToolbarProps> = ({
           >
             {models.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.modelName} (F01: {m.openTasks.length} · F02: {m.closeTasks.length})
+                {m.modelName}
               </option>
             ))}
           </select>

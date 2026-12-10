@@ -4,10 +4,10 @@ import { formatDateBR, formatResponsibleDisplay } from './dateUtils';
 
 const PAGE_WIDTH = 210;
 const PAGE_HEIGHT = 297;
-const MARGIN_X = 14;
-const MARGIN_TOP = 14;
-const MARGIN_BOTTOM = 14;
-const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2; // 182mm
+const MARGIN_X = 12;
+const MARGIN_TOP = 11;
+const MARGIN_BOTTOM = 11;
+const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2; // 186mm
 
 // Colors matching visual identity
 const COLOR_INK_MAIN: [number, number, number] = [20, 20, 19]; // #141413
@@ -17,13 +17,13 @@ const COLOR_ROW_DIVIDER: [number, number, number] = [226, 224, 216]; // #E2E0D8
 const COLOR_ACCENT: [number, number, number] = [180, 83, 9]; // #B45309
 const COLOR_HEADER_BG: [number, number, number] = [246, 245, 242]; // #F6F5F2
 
-// Column widths summing to 182mm
-const COL_OK = 13;
+// Column widths summing to 186mm
+const COL_OK = 12;
 const COL_SECTOR = 38;
 const COL_VISTO = 22;
-const COL_TASK = CONTENT_WIDTH - COL_OK - COL_SECTOR - COL_VISTO; // 109mm
+const COL_TASK = CONTENT_WIDTH - COL_OK - COL_SECTOR - COL_VISTO; // 114mm
 
-const FOOTER_BLOCK_HEIGHT = 64; // Observations (5 lines) + signatures block
+const FOOTER_BLOCK_HEIGHT = 48; // Compact observations (5 lines) + signatures block
 
 interface SheetRenderConfig {
   badge: string;
@@ -141,13 +141,13 @@ function drawFooter(doc: jsPDF, observations: string, startY: number): void {
   const y = startY;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setTextColor(...COLOR_INK_MUTED);
   doc.text('OBSERVAÇÕES / OCORRÊNCIAS DO TURNO', MARGIN_X, y);
 
   // 5 ruled lines for digital text or pen writing
-  const lineSpacing = 7.5;
-  const firstLineY = y + 7;
+  const lineSpacing = 5.8;
+  const firstLineY = y + 5.5;
   const obsLines = observations.trim()
     ? doc.splitTextToSize(observations.trim(), CONTENT_WIDTH - 2)
     : [];
@@ -155,19 +155,19 @@ function drawFooter(doc: jsPDF, observations: string, startY: number): void {
   doc.setDrawColor(...COLOR_BORDER);
   doc.setLineWidth(0.25);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8);
   doc.setTextColor(...COLOR_INK_MAIN);
 
   for (let i = 0; i < 5; i++) {
     const lineY = firstLineY + i * lineSpacing;
     if (obsLines[i]) {
-      doc.text(obsLines[i], MARGIN_X + 1, lineY - 1.5);
+      doc.text(obsLines[i], MARGIN_X + 1, lineY - 1.2);
     }
     doc.line(MARGIN_X, lineY, PAGE_WIDTH - MARGIN_X, lineY);
   }
 
   // Signatures
-  const sigLineY = firstLineY + 5 * lineSpacing + 14;
+  const sigLineY = firstLineY + 4 * lineSpacing + 11;
   const sigWidth = 76;
   const leftSigX = MARGIN_X;
   const rightSigX = PAGE_WIDTH - MARGIN_X - sigWidth;
@@ -178,12 +178,12 @@ function drawFooter(doc: jsPDF, observations: string, startY: number): void {
   doc.line(rightSigX, sigLineY, rightSigX + sigWidth, sigLineY);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setTextColor(...COLOR_INK_MUTED);
-  doc.text('Assinatura — Responsável Bar', leftSigX + sigWidth / 2, sigLineY + 4.5, {
+  doc.text('Assinatura — Responsável Bar', leftSigX + sigWidth / 2, sigLineY + 4, {
     align: 'center',
   });
-  doc.text('Visto — Gerência / Liderança', rightSigX + sigWidth / 2, sigLineY + 4.5, {
+  doc.text('Visto — Gerência / Liderança', rightSigX + sigWidth / 2, sigLineY + 4, {
     align: 'center',
   });
 }
@@ -191,6 +191,7 @@ function drawFooter(doc: jsPDF, observations: string, startY: number): void {
 function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
   let y = drawSheetHeader(doc, config, false);
   y = drawTableHeader(doc, y);
+  let hasContinuationPage = false;
 
   const xSector = MARGIN_X + COL_OK;
   const xTask = xSector + COL_SECTOR;
@@ -198,7 +199,7 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
   const maxBodyY = PAGE_HEIGHT - MARGIN_BOTTOM;
 
   if (config.tasks.length === 0) {
-    const emptyH = 14;
+    const emptyH = 12;
     doc.setDrawColor(...COLOR_ROW_DIVIDER);
     doc.setLineWidth(0.25);
     doc.rect(MARGIN_X, y, CONTENT_WIDTH, emptyH);
@@ -208,7 +209,7 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
     doc.text(
       'Nenhum procedimento cadastrado nesta folha.',
       MARGIN_X + CONTENT_WIDTH / 2,
-      y + 8.5,
+      y + 7.5,
       { align: 'center' }
     );
     y += emptyH;
@@ -217,35 +218,29 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
       const task = config.tasks[i];
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.8);
+      doc.setFontSize(8.4);
       const titleLines: string[] = doc.splitTextToSize(task.text || '—', COL_TASK - 5);
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.6);
+      doc.setFontSize(7.3);
       const noteLines: string[] = task.note?.trim()
         ? doc.splitTextToSize(task.note.trim(), COL_TASK - 5)
         : [];
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.2);
       const sectorLines: string[] = doc.splitTextToSize(task.sector || 'Geral', COL_SECTOR - 5);
 
-      const titleH = titleLines.length * 4.1;
-      const noteH = noteLines.length > 0 ? noteLines.length * 3.5 + 1.2 : 0;
-      const sectorH = sectorLines.length * 3.6;
-      const rowH = Math.max(10.5, Math.max(titleH + noteH, sectorH) + 4.4);
+      const titleH = titleLines.length * 3.5;
+      const noteH = noteLines.length > 0 ? noteLines.length * 3.0 + 0.8 : 0;
+      const sectorH = sectorLines.length * 3.2;
+      const rowH = Math.max(8.5, Math.max(titleH + noteH, sectorH) + 3.4);
 
-      const isLast = i === config.tasks.length - 1;
-      const neededBottom = isLast ? rowH + FOOTER_BLOCK_HEIGHT + 4 : rowH;
-
-      // If this row doesn't fit on current page (leaving room for footer if last), paginate
-      if (y + rowH > maxBodyY - 4 || (isLast && y + neededBottom > maxBodyY)) {
-        // Only break before last row if it won't fit at all; otherwise break cleanly before footer after rendering row
-        if (y + rowH > maxBodyY - 4) {
-          doc.addPage();
-          y = drawSheetHeader(doc, config, true);
-          y = drawTableHeader(doc, y);
-        }
+      if (y + rowH > maxBodyY - 2) {
+        doc.addPage();
+        hasContinuationPage = true;
+        y = drawSheetHeader(doc, config, true);
+        y = drawTableHeader(doc, y);
       }
 
       // Row box & vertical dividers
@@ -257,7 +252,7 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
       doc.line(xVisto, y, xVisto, y + rowH);
 
       // OK empty checkbox square for pen marking
-      const boxSize = 4.2;
+      const boxSize = 3.8;
       const boxX = MARGIN_X + (COL_OK - boxSize) / 2;
       const boxY = y + (rowH - boxSize) / 2;
       doc.setDrawColor(...COLOR_INK_MAIN);
@@ -266,27 +261,27 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
 
       // Sector text
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.2);
       doc.setTextColor(...COLOR_INK_MUTED);
-      doc.text(sectorLines, xSector + 2.5, y + 5.2);
+      doc.text(sectorLines, xSector + 2.5, y + 4.3);
 
       // Procedure title (bold) + Technical explanation (muted smaller)
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.8);
+      doc.setFontSize(8.4);
       doc.setTextColor(...COLOR_INK_MAIN);
-      doc.text(titleLines, xTask + 2.5, y + 5.2);
+      doc.text(titleLines, xTask + 2.5, y + 4.3);
 
       if (noteLines.length > 0) {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.6);
+        doc.setFontSize(7.3);
         doc.setTextColor(...COLOR_INK_MUTED);
-        doc.text(noteLines, xTask + 2.5, y + 5.2 + titleH + 0.8);
+        doc.text(noteLines, xTask + 2.5, y + 4.3 + titleH + 0.6);
       }
 
       // Subtle signature line inside VISTO column
       doc.setDrawColor(...COLOR_ROW_DIVIDER);
       doc.setLineWidth(0.2);
-      doc.line(xVisto + 3, y + rowH - 2.8, xVisto + COL_VISTO - 3, y + rowH - 2.8);
+      doc.line(xVisto + 3, y + rowH - 2.3, xVisto + COL_VISTO - 3, y + rowH - 2.3);
 
       y += rowH;
     }
@@ -295,11 +290,14 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
   // Ensure footer fits on current page; otherwise add continuation page
   if (y + FOOTER_BLOCK_HEIGHT + 4 > maxBodyY) {
     doc.addPage();
+    hasContinuationPage = true;
     y = drawSheetHeader(doc, config, true);
   }
 
-  // Anchor footer nicely near bottom or right below table
-  const footerStartY = Math.max(y + 8, PAGE_HEIGHT - MARGIN_BOTTOM - FOOTER_BLOCK_HEIGHT);
+  // On page 1, anchor footer cleanly to bottom; on continuation pages, place right below content to avoid giant blank gaps
+  const footerStartY = hasContinuationPage
+    ? y + 8
+    : Math.max(y + 6, PAGE_HEIGHT - MARGIN_BOTTOM - FOOTER_BLOCK_HEIGHT);
   drawFooter(doc, config.observations, footerStartY);
 }
 

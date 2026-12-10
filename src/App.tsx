@@ -313,11 +313,11 @@ export default function App() {
 
     if (payload.sheet === 'open') {
       await updateModel(user.uid, activeModel.id, {
-        openTasks: [...activeModel.openTasks, newTask],
+        openTasks: [newTask, ...activeModel.openTasks],
       });
     } else {
       await updateModel(user.uid, activeModel.id, {
-        closeTasks: [...activeModel.closeTasks, newTask],
+        closeTasks: [newTask, ...activeModel.closeTasks],
       });
     }
     showStatusToast(

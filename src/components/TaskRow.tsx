@@ -26,7 +26,7 @@ interface TaskRowProps {
   onDelete: (taskId: string) => void;
 }
 
-export const TaskRow: React.FC<TaskRowProps> = ({
+export const TaskRow: React.FC<TaskRowProps> = React.memo(({
   task,
   sheet,
   index,
@@ -48,10 +48,13 @@ export const TaskRow: React.FC<TaskRowProps> = ({
     isDragging,
   } = useSortable({ id: task.id, disabled: disableReorder });
 
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
+  const style: React.CSSProperties | undefined =
+    transform || transition
+      ? {
+          transform: CSS.Transform.toString(transform),
+          transition,
+        }
+      : undefined;
 
   const transferTitle =
     sheet === 'open'
@@ -62,7 +65,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group flex items-start gap-2.5 sm:gap-3 px-3 sm:px-4 py-3 border-b border-sheetborder last:border-b-0 transition-colors ${
+      className={`group flex items-start gap-2.5 sm:gap-3 px-3 sm:px-4 py-3 border-b border-sheetborder last:border-b-0 [contain:layout_style] ${
         isDragging
           ? 'bg-accent-soft/60 shadow-md z-20 relative rounded-lg border border-accent/40'
           : task.completed
@@ -186,4 +189,4 @@ export const TaskRow: React.FC<TaskRowProps> = ({
       </div>
     </div>
   );
-};
+});

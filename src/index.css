@@ -9,9 +9,14 @@
     background-color: #f6f5f2;
     color: #141413;
   }
+
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: #d6d3c9 #f6f5f2;
+  }
 }
 
-/* 5-line ruled paper effect for shift observations */
+/* 5-line ruled paper effect for shift observations (compositor-friendly, no background-attachment: local) */
 .lined-paper {
   background-color: #ffffff;
   background-image: repeating-linear-gradient(
@@ -23,24 +28,4 @@
   );
   line-height: 32px;
   min-height: 160px; /* 5 lines x 32px */
-  background-attachment: local;
-}
-
-/* Custom subtle scrollbars */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f6f5f2;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #d6d3c9;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #b9b5a7;
 }

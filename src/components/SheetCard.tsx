@@ -83,9 +83,9 @@ export const SheetCard: React.FC<SheetCardProps> = ({
   };
 
   return (
-    <article className="bg-white border border-sheetborder rounded-xl shadow-sm overflow-hidden flex flex-col">
+    <article className="bg-white border border-sheetborder rounded-xl shadow-sm flex flex-col">
       {/* Editorial Paper Sheet Header — STRICTLY badge + title + Date & Responsible only */}
-      <div className="px-5 sm:px-7 pt-6 pb-4 border-b-2 border-inkmain bg-white">
+      <div className="px-5 sm:px-7 pt-6 pb-4 border-b-2 border-inkmain bg-white rounded-t-xl">
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <span className="inline-flex items-center font-mono text-xs font-bold tracking-widest uppercase px-2.5 py-1 rounded bg-accent-soft text-accent border border-accent/25">
             {badge}
@@ -207,7 +207,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
       </div>
 
       {/* Sheet Footer: 5 Ruled Lines Observations + Two Fixed Signatures */}
-      <div className="px-5 sm:px-7 py-5 border-t border-sheetborder bg-paperbg/30 space-y-6">
+      <div className="px-5 sm:px-7 py-5 border-t border-sheetborder bg-paperbg/30 rounded-b-xl space-y-6">
         <div>
           <label
             htmlFor={`obs-${sheet}`}

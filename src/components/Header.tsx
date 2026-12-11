@@ -19,7 +19,7 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
 }) => {
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-sheetborder">
+    <header className="sticky top-0 z-30 bg-white border-b border-sheetborder [transform:translateZ(0)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         {/* Identity */}
         <div className="flex items-center gap-3 min-w-0">

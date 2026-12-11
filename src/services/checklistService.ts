@@ -1,6 +1,5 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -11,7 +10,9 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
+  type Firestore,
   type Unsubscribe,
+  type WriteBatch,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from './firebase';
@@ -274,6 +275,41 @@ export async function restoreDefaultTemplatesAndSectors(userId: string): Promise
   return firstModelId;
 }
 
+function replaceSectorInModelsBatch(
+  firestore: Firestore,
+  batch: WriteBatch,
+  userId: string,
+  models: ChecklistModel[],
+  fromSector: string,
+  toSector: string
+): void {
+  models.forEach((model) => {
+    let changed = false;
+    const openTasks = model.openTasks.map((task) => {
+      if (task.sector === fromSector) {
+        changed = true;
+        return { ...task, sector: toSector };
+      }
+      return task;
+    });
+    const closeTasks = model.closeTasks.map((task) => {
+      if (task.sector === fromSector) {
+        changed = true;
+        return { ...task, sector: toSector };
+      }
+      return task;
+    });
+
+    if (changed) {
+      batch.update(doc(firestore, 'users', userId, 'models', model.id), {
+        openTasks,
+        closeTasks,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+}
+
 /**
  * Renames a sector in the user's profile and updates every task across all user models.
  */
@@ -293,31 +329,7 @@ export async function renameSectorAcrossModels(
   const nextSectors = sectors.map((s) => (s === oldName ? trimmed : s));
   batch.update(doc(firestore, 'users', userId), { sectors: nextSectors });
 
-  models.forEach((model) => {
-    let changed = false;
-    const openTasks = model.openTasks.map((task) => {
-      if (task.sector === oldName) {
-        changed = true;
-        return { ...task, sector: trimmed };
-      }
-      return task;
-    });
-    const closeTasks = model.closeTasks.map((task) => {
-      if (task.sector === oldName) {
-        changed = true;
-        return { ...task, sector: trimmed };
-      }
-      return task;
-    });
-
-    if (changed) {
-      batch.update(doc(firestore, 'users', userId, 'models', model.id), {
-        openTasks,
-        closeTasks,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  });
+  replaceSectorInModelsBatch(firestore, batch, userId, models, oldName, trimmed);
 
   await batch.commit();
 }
@@ -338,31 +350,7 @@ export async function deleteSectorAndMigrateTasks(
   const nextSectors = sectors.filter((s) => s !== sectorToDelete);
   batch.update(doc(firestore, 'users', userId), { sectors: nextSectors });
 
-  models.forEach((model) => {
-    let changed = false;
-    const openTasks = model.openTasks.map((task) => {
-      if (task.sector === sectorToDelete) {
-        changed = true;
-        return { ...task, sector: fallbackSector };
-      }
-      return task;
-    });
-    const closeTasks = model.closeTasks.map((task) => {
-      if (task.sector === sectorToDelete) {
-        changed = true;
-        return { ...task, sector: fallbackSector };
-      }
-      return task;
-    });
-
-    if (changed) {
-      batch.update(doc(firestore, 'users', userId, 'models', model.id), {
-        openTasks,
-        closeTasks,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  });
+  replaceSectorInModelsBatch(firestore, batch, userId, models, sectorToDelete, fallbackSector);
 
   await batch.commit();
 }
@@ -498,9 +486,4 @@ export async function importSharedTemplateToUser(
 
   await batch.commit();
   return modelRef.id;
-}
-
-export async function deleteSharedTemplate(shareId: string): Promise<void> {
-  const firestore = requireDb();
-  await deleteDoc(doc(firestore, 'sharedTemplates', shareId));
 }

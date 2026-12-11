@@ -39,7 +39,7 @@ import type {
   UserProfile,
   ViewMode,
 } from './types/checklist';
-import { exportChecklistPdf, printChecklistPdf, type PrintPdfResult } from './utils/pdfGenerator';
+import type { PrintPdfResult } from './utils/pdfGenerator';
 import { AuthScreen } from './components/AuthScreen';
 import { Header } from './components/Header';
 import { ModelToolbar } from './components/ModelToolbar';
@@ -112,11 +112,11 @@ export default function App() {
   // Shared Import Route (/importar/:shareId)
   const [shareId, setShareId] = useState<string | null>(() => extractShareIdFromPath());
   const [sharedTemplate, setSharedTemplate] = useState<SharedTemplate | null>(null);
-  const [sharedLoading, setSharedLoading] = useState(false);
-  const [sharedError, setSharedError] = useState<string | null>(null);
-  const [importModalVisible, setImportModalVisible] = useState<boolean>(() =>
-    Boolean(extractShareIdFromPath())
+  const [sharedLoading, setSharedLoading] = useState<boolean>(() =>
+    Boolean(extractShareIdFromPath() && isFirebaseConfigured)
   );
+  const [sharedError, setSharedError] = useState<string | null>(null);
+  const [importHiddenForAuth, setImportHiddenForAuth] = useState(false);
   const [importingShared, setImportingShared] = useState(false);
 
   // Print Popup Fallback Modal
@@ -130,11 +130,11 @@ export default function App() {
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const statusTimerRef = useRef<number | null>(null);
 
-  // Local draft fields for smooth typing + immediate UI feedback
-  const [localDate, setLocalDate] = useState('');
-  const [localResponsible, setLocalResponsible] = useState('');
-  const [localOpenObs, setLocalOpenObs] = useState('');
-  const [localCloseObs, setLocalCloseObs] = useState('');
+  // Optimistic local draft fields keyed by modelId (avoids setState-in-effect)
+  type ModelDraftFields = Partial<
+    Pick<ChecklistModel, 'date' | 'responsible' | 'openObservations' | 'closeObservations'>
+  >;
+  const [modelDrafts, setModelDrafts] = useState<Record<string, ModelDraftFields>>({});
   const debounceTimersRef = useRef<Record<string, number>>({});
 
   const showStatusToast = (message: string) => {
@@ -143,18 +143,29 @@ export default function App() {
     statusTimerRef.current = window.setTimeout(() => setStatusToast(null), 3500);
   };
 
+  const runSafeAction = async (
+    action: () => Promise<void>,
+    errorMessage = 'Não foi possível salvar a alteração. Verifique sua conexão.'
+  ): Promise<void> => {
+    try {
+      await action();
+    } catch (err) {
+      console.error(err);
+      showStatusToast(errorMessage);
+    }
+  };
+
   // Load shared template preview if URL is /importar/:shareId
   useEffect(() => {
     if (!shareId || !isFirebaseConfigured) return;
     let cancelled = false;
-    setSharedLoading(true);
-    setSharedError(null);
     getSharedTemplate(shareId)
       .then((tpl) => {
         if (cancelled) return;
         if (!tpl) {
           setSharedError('Este link de modelo compartilhado não existe ou foi removido.');
         } else {
+          setSharedError(null);
           setSharedTemplate(tpl);
         }
       })
@@ -221,44 +232,63 @@ export default function App() {
     };
   }, [user, initializingAccount]);
 
+  const activeModelId = profile?.activeModelId;
   const activeModel = useMemo(() => {
     if (models.length === 0) return null;
-    if (profile?.activeModelId) {
-      const found = models.find((m) => m.id === profile.activeModelId);
+    if (activeModelId) {
+      const found = models.find((m) => m.id === activeModelId);
       if (found) return found;
     }
     return models[0];
-  }, [models, profile?.activeModelId]);
+  }, [models, activeModelId]);
 
   const sectors = profile?.sectors?.length ? profile.sectors : DEFAULT_SECTORS;
   const viewMode: ViewMode = profile?.viewMode || 'open';
 
-  // Keep local draft fields synced when activeModel changes or updates remotely
-  useEffect(() => {
-    if (!activeModel) return;
-    setLocalDate(activeModel.date);
-    setLocalResponsible(activeModel.responsible);
-    setLocalOpenObs(activeModel.openObservations);
-    setLocalCloseObs(activeModel.closeObservations);
-  }, [
-    activeModel?.id,
-    activeModel?.date,
-    activeModel?.responsible,
-    activeModel?.openObservations,
-    activeModel?.closeObservations,
-  ]);
+  // Derived draft values and effective sector filter (zero effect cascades)
+  const activeDraft = activeModel ? modelDrafts[activeModel.id] : undefined;
+  const localDate = activeDraft?.date ?? activeModel?.date ?? '';
+  const localResponsible = activeDraft?.responsible ?? activeModel?.responsible ?? '';
+  const localOpenObs = activeDraft?.openObservations ?? activeModel?.openObservations ?? '';
+  const localCloseObs = activeDraft?.closeObservations ?? activeModel?.closeObservations ?? '';
 
-  // Reset sector filter if filtered sector no longer exists
-  useEffect(() => {
-    if (selectedSectorFilter !== 'ALL' && !sectors.includes(selectedSectorFilter)) {
-      setSelectedSectorFilter('ALL');
-    }
-  }, [sectors, selectedSectorFilter]);
+  const effectiveSectorFilter =
+    selectedSectorFilter === 'ALL' || sectors.includes(selectedSectorFilter)
+      ? selectedSectorFilter
+      : 'ALL';
+
+  const setDraftField = (
+    modelId: string,
+    field: 'date' | 'responsible' | 'openObservations' | 'closeObservations',
+    value: string
+  ) => {
+    setModelDrafts((prev) => ({
+      ...prev,
+      [modelId]: {
+        ...prev[modelId],
+        [field]: value,
+      },
+    }));
+  };
+
+  const clearDraftField = (
+    modelId: string,
+    field: 'date' | 'responsible' | 'openObservations' | 'closeObservations'
+  ) => {
+    setModelDrafts((prev) => {
+      const existing = prev[modelId];
+      if (!existing || !(field in existing)) return prev;
+      const nextModelDraft = { ...existing };
+      delete nextModelDraft[field];
+      return { ...prev, [modelId]: nextModelDraft };
+    });
+  };
 
   // Cleanup timers on unmount
   useEffect(() => {
+    const timers = debounceTimersRef.current;
     return () => {
-      Object.values(debounceTimersRef.current).forEach((t) => window.clearTimeout(t));
+      Object.values(timers).forEach((t) => window.clearTimeout(t));
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
       if (statusTimerRef.current) window.clearTimeout(statusTimerRef.current);
     };
@@ -269,31 +299,36 @@ export default function App() {
     value: string
   ) => {
     if (!user || !activeModel) return;
-    const key = `${activeModel.id}_${field}`;
+    const targetModelId = activeModel.id;
+    setDraftField(targetModelId, field, value);
+    const key = `${targetModelId}_${field}`;
     if (debounceTimersRef.current[key]) {
       window.clearTimeout(debounceTimersRef.current[key]);
     }
-    const targetModelId = activeModel.id;
     debounceTimersRef.current[key] = window.setTimeout(() => {
-      updateModel(user.uid, targetModelId, { [field]: value }).catch((err) => {
-        console.error(err);
-        showStatusToast('Erro ao salvar alteração.');
-      });
+      updateModel(user.uid, targetModelId, { [field]: value })
+        .then(() => {
+          clearDraftField(targetModelId, field);
+        })
+        .catch((err) => {
+          console.error(err);
+          showStatusToast('Erro ao salvar alteração.');
+        });
     }, 400);
   };
 
   // Filtered task lists
   const visibleOpenTasks = useMemo(() => {
     if (!activeModel) return [];
-    if (selectedSectorFilter === 'ALL') return activeModel.openTasks;
-    return activeModel.openTasks.filter((t) => t.sector === selectedSectorFilter);
-  }, [activeModel, selectedSectorFilter]);
+    if (effectiveSectorFilter === 'ALL') return activeModel.openTasks;
+    return activeModel.openTasks.filter((t) => t.sector === effectiveSectorFilter);
+  }, [activeModel, effectiveSectorFilter]);
 
   const visibleCloseTasks = useMemo(() => {
     if (!activeModel) return [];
-    if (selectedSectorFilter === 'ALL') return activeModel.closeTasks;
-    return activeModel.closeTasks.filter((t) => t.sector === selectedSectorFilter);
-  }, [activeModel, selectedSectorFilter]);
+    if (effectiveSectorFilter === 'ALL') return activeModel.closeTasks;
+    return activeModel.closeTasks.filter((t) => t.sector === effectiveSectorFilter);
+  }, [activeModel, effectiveSectorFilter]);
 
   // Task Actions
   const handleAddTask = async (payload: {
@@ -311,18 +346,20 @@ export default function App() {
       completed: false,
     };
 
-    if (payload.sheet === 'open') {
-      await updateModel(user.uid, activeModel.id, {
-        openTasks: [newTask, ...activeModel.openTasks],
-      });
-    } else {
-      await updateModel(user.uid, activeModel.id, {
-        closeTasks: [newTask, ...activeModel.closeTasks],
-      });
-    }
-    showStatusToast(
-      `Tarefa adicionada à ${payload.sheet === 'open' ? 'Folha 01 (Abertura)' : 'Folha 02 (Fechamento)'}.`
-    );
+    await runSafeAction(async () => {
+      if (payload.sheet === 'open') {
+        await updateModel(user.uid, activeModel.id, {
+          openTasks: [newTask, ...activeModel.openTasks],
+        });
+      } else {
+        await updateModel(user.uid, activeModel.id, {
+          closeTasks: [newTask, ...activeModel.closeTasks],
+        });
+      }
+      showStatusToast(
+        `Tarefa adicionada à ${payload.sheet === 'open' ? 'Folha 01 (Abertura)' : 'Folha 02 (Fechamento)'}.`
+      );
+    }, 'Erro ao adicionar tarefa.');
   };
 
   const handleToggleTask = async (sheet: SheetKey, taskId: string) => {
@@ -331,13 +368,19 @@ export default function App() {
     const nextTasks = activeModel[key].map((t) =>
       t.id === taskId ? { ...t, completed: !t.completed } : t
     );
-    await updateModel(user.uid, activeModel.id, { [key]: nextTasks });
+    await runSafeAction(
+      () => updateModel(user.uid, activeModel.id, { [key]: nextTasks }),
+      'Erro ao atualizar marcação da tarefa.'
+    );
   };
 
   const handleReorderTasks = async (sheet: SheetKey, orderedTasks: Task[]) => {
     if (!user || !activeModel) return;
     const key = sheet === 'open' ? 'openTasks' : 'closeTasks';
-    await updateModel(user.uid, activeModel.id, { [key]: orderedTasks });
+    await runSafeAction(
+      () => updateModel(user.uid, activeModel.id, { [key]: orderedTasks }),
+      'Erro ao reordenar tarefas.'
+    );
   };
 
   const handleMoveTask = async (
@@ -353,7 +396,10 @@ export default function App() {
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (swapIdx < 0 || swapIdx >= list.length) return;
     [list[idx], list[swapIdx]] = [list[swapIdx], list[idx]];
-    await updateModel(user.uid, activeModel.id, { [key]: list });
+    await runSafeAction(
+      () => updateModel(user.uid, activeModel.id, { [key]: list }),
+      'Erro ao mover tarefa.'
+    );
   };
 
   const handleTransferTask = async (fromSheet: SheetKey, taskId: string) => {
@@ -366,13 +412,15 @@ export default function App() {
     const nextSource = activeModel[sourceKey].filter((t) => t.id !== taskId);
     const nextTarget = [...activeModel[targetKey], task];
 
-    await updateModel(user.uid, activeModel.id, {
-      [sourceKey]: nextSource,
-      [targetKey]: nextTarget,
-    });
-    showStatusToast(
-      `Tarefa transferida para ${fromSheet === 'open' ? 'Folha 02 (Fechamento)' : 'Folha 01 (Abertura)'}.`
-    );
+    await runSafeAction(async () => {
+      await updateModel(user.uid, activeModel.id, {
+        [sourceKey]: nextSource,
+        [targetKey]: nextTarget,
+      });
+      showStatusToast(
+        `Tarefa transferida para ${fromSheet === 'open' ? 'Folha 02 (Fechamento)' : 'Folha 01 (Abertura)'}.`
+      );
+    }, 'Erro ao transferir tarefa de folha.');
   };
 
   const handleSaveEditedTask = async (updated: {
@@ -388,9 +436,11 @@ export default function App() {
         ? { ...t, sector: updated.sector, text: updated.text, note: updated.note }
         : t
     );
-    await updateModel(user.uid, activeModel.id, { [key]: nextTasks });
-    setEditingTaskState(null);
-    showStatusToast('Procedimento atualizado.');
+    await runSafeAction(async () => {
+      await updateModel(user.uid, activeModel.id, { [key]: nextTasks });
+      setEditingTaskState(null);
+      showStatusToast('Procedimento atualizado.');
+    }, 'Erro ao salvar alterações do procedimento.');
   };
 
   const handleDeleteTask = async (sheet: SheetKey, taskId: string) => {
@@ -403,19 +453,21 @@ export default function App() {
     const removed = list[index];
     const nextTasks = list.filter((t) => t.id !== taskId);
 
-    await updateModel(user.uid, activeModel.id, { [key]: nextTasks });
+    await runSafeAction(async () => {
+      await updateModel(user.uid, activeModel.id, { [key]: nextTasks });
 
-    // Show Undo toast for 5 seconds
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    setUndoToast({
-      modelId: activeModel.id,
-      sheet,
-      task: removed,
-      index,
-    });
-    undoTimerRef.current = window.setTimeout(() => {
-      setUndoToast(null);
-    }, 5000);
+      // Show Undo toast for 5 seconds
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+      setUndoToast({
+        modelId: activeModel.id,
+        sheet,
+        task: removed,
+        index,
+      });
+      undoTimerRef.current = window.setTimeout(() => {
+        setUndoToast(null);
+      }, 5000);
+    }, 'Erro ao remover tarefa.');
   };
 
   const handleUndoDeleteTask = async () => {
@@ -433,8 +485,10 @@ export default function App() {
 
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
     setUndoToast(null);
-    await updateModel(user.uid, targetModel.id, { [key]: nextTasks });
-    showStatusToast('Tarefa restaurada.');
+    await runSafeAction(async () => {
+      await updateModel(user.uid, targetModel.id, { [key]: nextTasks });
+      showStatusToast('Tarefa restaurada.');
+    }, 'Erro ao restaurar tarefa.');
   };
 
   // Model Actions
@@ -460,6 +514,9 @@ export default function App() {
         showStatusToast('Nome do modelo atualizado.');
       }
       setModelNameDialog(null);
+    } catch (err) {
+      console.error(err);
+      showStatusToast('Erro ao salvar o modelo.');
     } finally {
       setModelNameBusy(false);
     }
@@ -525,17 +582,21 @@ export default function App() {
   // Sector Actions
   const handleAddSector = async (name: string) => {
     if (!user) return;
-    await updateUserPreferences(user.uid, { sectors: [...sectors, name] });
-    showStatusToast(`Setor “${name}” adicionado.`);
+    await runSafeAction(async () => {
+      await updateUserPreferences(user.uid, { sectors: [...sectors, name] });
+      showStatusToast(`Setor “${name}” adicionado.`);
+    }, 'Erro ao adicionar setor.');
   };
 
   const handleRenameSector = async (oldName: string, newName: string) => {
     if (!user) return;
-    await renameSectorAcrossModels(user.uid, sectors, oldName, newName, models);
-    if (selectedSectorFilter === oldName) {
-      setSelectedSectorFilter(newName);
-    }
-    showStatusToast(`Setor renomeado para “${newName}” em todos os modelos.`);
+    await runSafeAction(async () => {
+      await renameSectorAcrossModels(user.uid, sectors, oldName, newName, models);
+      if (selectedSectorFilter === oldName) {
+        setSelectedSectorFilter(newName);
+      }
+      showStatusToast(`Setor renomeado para “${newName}” em todos os modelos.`);
+    }, 'Erro ao renomear setor.');
   };
 
   const handleReorderSector = async (index: number, direction: 'up' | 'down') => {
@@ -544,7 +605,10 @@ export default function App() {
     if (swapIdx < 0 || swapIdx >= sectors.length) return;
     const next = [...sectors];
     [next[index], next[swapIdx]] = [next[swapIdx], next[index]];
-    await updateUserPreferences(user.uid, { sectors: next });
+    await runSafeAction(
+      () => updateUserPreferences(user.uid, { sectors: next }),
+      'Erro ao reordenar setores.'
+    );
   };
 
   const handleRequestDeleteSector = (
@@ -615,12 +679,17 @@ export default function App() {
   };
 
   const handleDateChange = (nextDate: string) => {
-    setLocalDate(nextDate);
     if (!user || !activeModel) return;
-    updateModel(user.uid, activeModel.id, { date: nextDate }).catch((err) => {
-      console.error(err);
-      showStatusToast('Erro ao salvar a data.');
-    });
+    const targetModelId = activeModel.id;
+    setDraftField(targetModelId, 'date', nextDate);
+    updateModel(user.uid, targetModelId, { date: nextDate })
+      .then(() => {
+        clearDraftField(targetModelId, 'date');
+      })
+      .catch((err) => {
+        console.error(err);
+        showStatusToast('Erro ao salvar a data.');
+      });
   };
 
   // Export & Print PDF (using latest local draft values)
@@ -635,19 +704,39 @@ export default function App() {
     };
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     const snap = buildModelSnapshotForPdf();
     if (!snap) return;
-    const filename = exportChecklistPdf(snap);
-    showStatusToast(`PDF gerado: ${filename}`);
+    await runSafeAction(async () => {
+      const { exportChecklistPdf } = await import('./utils/pdfGenerator');
+      const filename = exportChecklistPdf(snap);
+      showStatusToast(`PDF gerado: ${filename}`);
+    }, 'Erro ao gerar o PDF.');
   };
 
-  const handlePrintPdf = () => {
+  const handlePrintPdf = async () => {
     const snap = buildModelSnapshotForPdf();
     if (!snap) return;
-    const result = printChecklistPdf(snap);
-    if (!result.opened) {
-      setPrintFallback(result);
+    await runSafeAction(async () => {
+      const { printChecklistPdf } = await import('./utils/pdfGenerator');
+      const result = printChecklistPdf(snap);
+      if (!result.opened) {
+        if (printFallback) {
+          URL.revokeObjectURL(printFallback.blobUrl);
+        }
+        setPrintFallback(result);
+      }
+    }, 'Erro ao preparar o PDF para impressão.');
+  };
+
+  const closePrintFallback = (openedManually: boolean) => {
+    if (!printFallback) return;
+    const urlToRevoke = printFallback.blobUrl;
+    setPrintFallback(null);
+    if (openedManually) {
+      window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 60_000);
+    } else {
+      URL.revokeObjectURL(urlToRevoke);
     }
   };
 
@@ -655,15 +744,15 @@ export default function App() {
   const handleImportShared = async () => {
     if (!sharedTemplate) return;
     if (!user) {
-      // Close preview modal to reveal login screen while keeping shareId active
-      setImportModalVisible(false);
+      // Hide preview modal to reveal login screen while keeping shareId active
+      setImportHiddenForAuth(true);
       return;
     }
 
     setImportingShared(true);
     try {
       await importSharedTemplateToUser(user.uid, sectors, sharedTemplate);
-      setImportModalVisible(false);
+      setImportHiddenForAuth(false);
       setShareId(null);
       setSharedTemplate(null);
       clearSharePathInBrowser();
@@ -677,18 +766,11 @@ export default function App() {
   };
 
   const handleDismissShared = () => {
-    setImportModalVisible(false);
+    setImportHiddenForAuth(false);
     setShareId(null);
     setSharedTemplate(null);
     clearSharePathInBrowser();
   };
-
-  // Re-open import modal automatically right after user logs in with a pending shareId
-  useEffect(() => {
-    if (user && shareId && sharedTemplate) {
-      setImportModalVisible(true);
-    }
-  }, [user, shareId, sharedTemplate]);
 
   // 1. Firebase not configured notice
   if (!isFirebaseConfigured) {
@@ -740,7 +822,7 @@ export default function App() {
       <>
         <AuthScreen pendingShareModelName={sharedTemplate?.modelName ?? null} />
         <ImportSharedModal
-          isOpen={importModalVisible && Boolean(shareId)}
+          isOpen={Boolean(shareId) && !importHiddenForAuth}
           loading={sharedLoading}
           importing={false}
           error={sharedError}
@@ -798,12 +880,18 @@ export default function App() {
               }}
               viewMode={viewMode}
               sectors={sectors}
-              selectedSectorFilter={selectedSectorFilter}
+              selectedSectorFilter={effectiveSectorFilter}
               onSelectModel={(modelId) =>
-                updateUserPreferences(user.uid, { activeModelId: modelId })
+                runSafeAction(
+                  () => updateUserPreferences(user.uid, { activeModelId: modelId }),
+                  'Erro ao alternar modelo.'
+                )
               }
               onChangeViewMode={(mode) =>
-                updateUserPreferences(user.uid, { viewMode: mode })
+                runSafeAction(
+                  () => updateUserPreferences(user.uid, { viewMode: mode }),
+                  'Erro ao salvar modo de visualização.'
+                )
               }
               onSelectSectorFilter={setSelectedSectorFilter}
               onOpenSectorsModal={() => setSectorsModalOpen(true)}
@@ -815,15 +903,16 @@ export default function App() {
                 openModelNameDialog('rename', activeModel.modelName)
               }
               onShareModel={handleShareModel}
-              onClearChecks={async () => {
-                await clearModelChecks(user.uid, activeModel);
-                showStatusToast('Todas as marcações das 2 folhas foram limpas.');
-              }}
+              onClearChecks={() =>
+                runSafeAction(async () => {
+                  await clearModelChecks(user.uid, activeModel);
+                  showStatusToast('Todas as marcações das 2 folhas foram limpas.');
+                }, 'Erro ao limpar marcações.')
+              }
               onRestoreDefaults={handleRequestRestoreDefaults}
               onDeleteModel={handleRequestDeleteModel}
               onDateChange={handleDateChange}
               onResponsibleChange={(val) => {
-                setLocalResponsible(val);
                 scheduleModelFieldUpdate('responsible', val);
               }}
             />
@@ -850,15 +939,13 @@ export default function App() {
                   responsible={localResponsible}
                   tasks={visibleOpenTasks}
                   allSheetTasksCount={activeModel.openTasks.length}
-                  isFiltered={selectedSectorFilter !== 'ALL'}
+                  isFiltered={effectiveSectorFilter !== 'ALL'}
                   observations={localOpenObs}
                   onDateChange={handleDateChange}
                   onResponsibleChange={(val) => {
-                    setLocalResponsible(val);
                     scheduleModelFieldUpdate('responsible', val);
                   }}
                   onObservationsChange={(val) => {
-                    setLocalOpenObs(val);
                     scheduleModelFieldUpdate('openObservations', val);
                   }}
                   onToggleTask={handleToggleTask}
@@ -877,15 +964,13 @@ export default function App() {
                   responsible={localResponsible}
                   tasks={visibleCloseTasks}
                   allSheetTasksCount={activeModel.closeTasks.length}
-                  isFiltered={selectedSectorFilter !== 'ALL'}
+                  isFiltered={effectiveSectorFilter !== 'ALL'}
                   observations={localCloseObs}
                   onDateChange={handleDateChange}
                   onResponsibleChange={(val) => {
-                    setLocalResponsible(val);
                     scheduleModelFieldUpdate('responsible', val);
                   }}
                   onObservationsChange={(val) => {
-                    setLocalCloseObs(val);
                     scheduleModelFieldUpdate('closeObservations', val);
                   }}
                   onToggleTask={handleToggleTask}
@@ -903,6 +988,7 @@ export default function App() {
 
       {/* Edit Task Modal */}
       <EditTaskModal
+        key={editingTaskState?.task.id ?? 'closed'}
         isOpen={Boolean(editingTaskState)}
         sheet={editingTaskState?.sheet || 'open'}
         task={editingTaskState?.task || null}
@@ -1070,7 +1156,7 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => setPrintFallback(null)}
+                onClick={() => closePrintFallback(false)}
                 className="p-1 rounded-lg text-inkmuted hover:text-inkmain hover:bg-paperbg"
               >
                 <X className="w-4 h-4" />
@@ -1085,7 +1171,7 @@ export default function App() {
                 href={printFallback.blobUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => setPrintFallback(null)}
+                onClick={() => closePrintFallback(true)}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-hover"
               >
                 <ExternalLink className="w-4 h-4" />
@@ -1098,7 +1184,7 @@ export default function App() {
 
       {/* Shared Template Import Modal (when authenticated) */}
       <ImportSharedModal
-        isOpen={importModalVisible && Boolean(shareId)}
+        isOpen={Boolean(shareId)}
         loading={sharedLoading}
         importing={importingShared}
         error={sharedError}

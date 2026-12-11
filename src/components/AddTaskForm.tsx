@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import type { SheetKey, ViewMode } from '../types/checklist';
 
@@ -20,30 +20,32 @@ export const AddTaskForm: React.FC<AddTaskFormProps> = ({
   onAddTask,
   onOpenSectorsModal,
 }) => {
-  const [sheet, setSheet] = useState<SheetKey>(viewMode === 'close' ? 'close' : 'open');
+  const [sheetSelection, setSheetSelection] = useState<{
+    forMode: ViewMode;
+    value: SheetKey;
+  }>({
+    forMode: viewMode,
+    value: viewMode === 'close' ? 'close' : 'open',
+  });
   const [sector, setSector] = useState<string>(sectors[0] || '');
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
 
-  // Keep sheet synced when user switches single-sheet tab
-  useEffect(() => {
-    if (viewMode === 'open') setSheet('open');
-    if (viewMode === 'close') setSheet('close');
-  }, [viewMode]);
+  const sheet: SheetKey =
+    sheetSelection.forMode === viewMode
+      ? sheetSelection.value
+      : viewMode === 'close'
+        ? 'close'
+        : 'open';
 
-  // Ensure selected sector stays valid if sectors list changes
-  useEffect(() => {
-    if (sectors.length > 0 && !sectors.includes(sector)) {
-      setSector(sectors[0]);
-    }
-  }, [sectors, sector]);
+  const effectiveSector = sectors.includes(sector) ? sector : sectors[0] || '';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
     onAddTask({
       sheet,
-      sector: sector || sectors[0] || 'Geral',
+      sector: effectiveSector || 'Geral',
       text: text.trim(),
       note: note.trim(),
     });
@@ -76,7 +78,12 @@ export const AddTaskForm: React.FC<AddTaskFormProps> = ({
             </label>
             <select
               value={sheet}
-              onChange={(e) => setSheet(e.target.value as SheetKey)}
+              onChange={(e) =>
+                setSheetSelection({
+                  forMode: viewMode,
+                  value: e.target.value as SheetKey,
+                })
+              }
               className="w-full rounded-lg border border-sheetborder bg-paperbg/60 px-3 py-2 text-sm text-inkmain focus:border-accent focus:bg-white focus:outline-none"
             >
               <option value="open">Folha 01 — Abertura</option>
@@ -90,7 +97,7 @@ export const AddTaskForm: React.FC<AddTaskFormProps> = ({
               Setor Operacional
             </label>
             <select
-              value={sector}
+              value={effectiveSector}
               onChange={(e) => setSector(e.target.value)}
               className="w-full rounded-lg border border-sheetborder bg-paperbg/60 px-3 py-2 text-sm text-inkmain focus:border-accent focus:bg-white focus:outline-none"
             >

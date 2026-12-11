@@ -310,7 +310,7 @@ function renderSheet(doc: jsPDF, config: SheetRenderConfig): void {
   drawFooter(doc, config.observations, footerStartY);
 }
 
-export function buildChecklistPdf(model: ChecklistModel): {
+function buildChecklistPdf(model: ChecklistModel): {
   doc: jsPDF;
   filename: string;
 } {
@@ -354,18 +354,24 @@ export function exportChecklistPdf(model: ChecklistModel): string {
 export interface PrintPdfResult {
   opened: boolean;
   blobUrl: string;
-  filename: string;
 }
 
 export function printChecklistPdf(model: ChecklistModel): PrintPdfResult {
-  const { doc, filename } = buildChecklistPdf(model);
+  const { doc } = buildChecklistPdf(model);
   doc.autoPrint();
   const blob = doc.output('blob');
   const blobUrl = URL.createObjectURL(blob);
   const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+  const opened = Boolean(win);
+
+  if (opened) {
+    window.setTimeout(() => {
+      URL.revokeObjectURL(blobUrl);
+    }, 60_000);
+  }
+
   return {
-    opened: Boolean(win),
+    opened,
     blobUrl,
-    filename,
   };
 }

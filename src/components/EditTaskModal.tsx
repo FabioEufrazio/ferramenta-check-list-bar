@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import type { SheetKey, Task } from '../types/checklist';
 
@@ -21,26 +21,22 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
   onSave,
   onOpenSectorsModal,
 }) => {
-  const [sector, setSector] = useState('');
-  const [text, setText] = useState('');
-  const [note, setNote] = useState('');
-
-  useEffect(() => {
-    if (task) {
-      setSector(sectors.includes(task.sector) ? task.sector : sectors[0] || task.sector);
-      setText(task.text);
-      setNote(task.note || '');
-    }
-  }, [task, sectors]);
+  const [sector, setSector] = useState(
+    task ? (sectors.includes(task.sector) ? task.sector : sectors[0] || task.sector) : ''
+  );
+  const [text, setText] = useState(task?.text || '');
+  const [note, setNote] = useState(task?.note || '');
 
   if (!isOpen || !task) return null;
+
+  const effectiveSector = sectors.includes(sector) ? sector : sectors[0] || sector;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
     onSave({
       id: task.id,
-      sector: sector || sectors[0] || 'Geral',
+      sector: effectiveSector || 'Geral',
       text: text.trim(),
       note: note.trim(),
     });
@@ -89,7 +85,7 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
               </button>
             </div>
             <select
-              value={sector}
+              value={effectiveSector}
               onChange={(e) => setSector(e.target.value)}
               className="w-full rounded-lg border border-sheetborder bg-paperbg/60 px-3 py-2 text-sm text-inkmain focus:border-accent focus:bg-white focus:outline-none"
             >

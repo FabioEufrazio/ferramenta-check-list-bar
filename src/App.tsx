@@ -89,6 +89,7 @@ export default function App() {
     task: Task;
   } | null>(null);
   const [sectorsModalOpen, setSectorsModalOpen] = useState(false);
+  const [addTaskModalOpen, setAddTaskModalOpen] = useState(false);
 
   // Model Name Modal (New / Duplicate / Rename)
   const [modelNameDialog, setModelNameDialog] = useState<{
@@ -136,6 +137,7 @@ export default function App() {
   >;
   const [modelDrafts, setModelDrafts] = useState<Record<string, ModelDraftFields>>({});
   const debounceTimersRef = useRef<Record<string, number>>({});
+  const draftVersionsRef = useRef<Record<string, number>>({});
 
   const showStatusToast = (message: string) => {
     setStatusToast(message);
@@ -261,7 +263,10 @@ export default function App() {
     modelId: string,
     field: 'date' | 'responsible' | 'openObservations' | 'closeObservations',
     value: string
-  ) => {
+  ): number => {
+    const key = `${modelId}_${field}`;
+    const nextVersion = (draftVersionsRef.current[key] || 0) + 1;
+    draftVersionsRef.current[key] = nextVersion;
     setModelDrafts((prev) => ({
       ...prev,
       [modelId]: {
@@ -269,12 +274,18 @@ export default function App() {
         [field]: value,
       },
     }));
+    return nextVersion;
   };
 
-  const clearDraftField = (
+  const clearDraftFieldIfLatest = (
     modelId: string,
-    field: 'date' | 'responsible' | 'openObservations' | 'closeObservations'
+    field: 'date' | 'responsible' | 'openObservations' | 'closeObservations',
+    expectedVersion: number
   ) => {
+    const key = `${modelId}_${field}`;
+    if (draftVersionsRef.current[key] !== expectedVersion) {
+      return;
+    }
     setModelDrafts((prev) => {
       const existing = prev[modelId];
       if (!existing || !(field in existing)) return prev;
@@ -300,7 +311,7 @@ export default function App() {
   ) => {
     if (!user || !activeModel) return;
     const targetModelId = activeModel.id;
-    setDraftField(targetModelId, field, value);
+    const writeVersion = setDraftField(targetModelId, field, value);
     const key = `${targetModelId}_${field}`;
     if (debounceTimersRef.current[key]) {
       window.clearTimeout(debounceTimersRef.current[key]);
@@ -308,7 +319,7 @@ export default function App() {
     debounceTimersRef.current[key] = window.setTimeout(() => {
       updateModel(user.uid, targetModelId, { [field]: value })
         .then(() => {
-          clearDraftField(targetModelId, field);
+          clearDraftFieldIfLatest(targetModelId, field, writeVersion);
         })
         .catch((err) => {
           console.error(err);
@@ -681,10 +692,10 @@ export default function App() {
   const handleDateChange = (nextDate: string) => {
     if (!user || !activeModel) return;
     const targetModelId = activeModel.id;
-    setDraftField(targetModelId, 'date', nextDate);
+    const writeVersion = setDraftField(targetModelId, 'date', nextDate);
     updateModel(user.uid, targetModelId, { date: nextDate })
       .then(() => {
-        clearDraftField(targetModelId, 'date');
+        clearDraftFieldIfLatest(targetModelId, 'date', writeVersion);
       })
       .catch((err) => {
         console.error(err);
@@ -895,6 +906,7 @@ export default function App() {
               }
               onSelectSectorFilter={setSelectedSectorFilter}
               onOpenSectorsModal={() => setSectorsModalOpen(true)}
+              onOpenAddTaskModal={() => setAddTaskModalOpen(true)}
               onNewModel={() => openModelNameDialog('new', '')}
               onDuplicateModel={() =>
                 openModelNameDialog('duplicate', `${activeModel.modelName} (Cópia)`)
@@ -915,13 +927,6 @@ export default function App() {
               onResponsibleChange={(val) => {
                 scheduleModelFieldUpdate('responsible', val);
               }}
-            />
-
-            <AddTaskForm
-              sectors={sectors}
-              viewMode={viewMode}
-              onAddTask={handleAddTask}
-              onOpenSectorsModal={() => setSectorsModalOpen(true)}
             />
 
             {/* Two Independent Sheets Rendering */}
@@ -985,6 +990,17 @@ export default function App() {
           </>
         )}
       </main>
+
+      {/* Add Task Modal (stays open for batch entry; closes on X or full outside click) */}
+      <AddTaskForm
+        key={addTaskModalOpen ? 'add-open' : 'add-closed'}
+        isOpen={addTaskModalOpen}
+        sectors={sectors}
+        viewMode={viewMode}
+        onClose={() => setAddTaskModalOpen(false)}
+        onAddTask={handleAddTask}
+        onOpenSectorsModal={() => setSectorsModalOpen(true)}
+      />
 
       {/* Edit Task Modal */}
       <EditTaskModal

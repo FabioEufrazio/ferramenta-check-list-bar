@@ -27,6 +27,7 @@ interface ModelToolbarProps {
   onChangeViewMode: (mode: ViewMode) => void;
   onSelectSectorFilter: (sector: string) => void;
   onOpenSectorsModal: () => void;
+  onOpenAddTaskModal: () => void;
   onNewModel: () => void;
   onDuplicateModel: () => void;
   onRenameModel: () => void;
@@ -48,6 +49,7 @@ export const ModelToolbar: React.FC<ModelToolbarProps> = ({
   onChangeViewMode,
   onSelectSectorFilter,
   onOpenSectorsModal,
+  onOpenAddTaskModal,
   onNewModel,
   onDuplicateModel,
   onRenameModel,
@@ -221,26 +223,26 @@ export const ModelToolbar: React.FC<ModelToolbarProps> = ({
         </div>
       </div>
 
-      {/* Row 3: View Mode Tabs + Sector Filter & Manage Sectors */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {/* Row 3: All controls aligned in a single compact row on desktop */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
         {/* View Mode Selector */}
         <div
           role="tablist"
           aria-label="Modo de visualização das folhas"
-          className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-paperbg p-1 border border-sheetborder"
+          className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 rounded-lg bg-paperbg p-1 border border-sheetborder self-start lg:self-auto"
         >
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'open'}
             onClick={() => onChangeViewMode('open')}
-            className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               viewMode === 'open'
                 ? 'bg-white text-inkmain shadow-sm border border-sheetborder'
                 : 'text-inkmuted hover:text-inkmain'
             }`}
           >
-            <FileText className="w-3.5 h-3.5 text-accent" />
+            <FileText className="w-3.5 h-3.5 text-accent shrink-0" />
             <span>Folha 01: Abertura</span>
             <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-accent-soft text-accent-hover font-semibold">
               {openDone}/{openTotal}
@@ -252,13 +254,13 @@ export const ModelToolbar: React.FC<ModelToolbarProps> = ({
             role="tab"
             aria-selected={viewMode === 'close'}
             onClick={() => onChangeViewMode('close')}
-            className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               viewMode === 'close'
                 ? 'bg-white text-inkmain shadow-sm border border-sheetborder'
                 : 'text-inkmuted hover:text-inkmain'
             }`}
           >
-            <FileText className="w-3.5 h-3.5 text-accent" />
+            <FileText className="w-3.5 h-3.5 text-accent shrink-0" />
             <span>Folha 02: Fechamento</span>
             <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-accent-soft text-accent-hover font-semibold">
               {closeDone}/{closeTotal}
@@ -270,26 +272,26 @@ export const ModelToolbar: React.FC<ModelToolbarProps> = ({
             role="tab"
             aria-selected={viewMode === 'split'}
             onClick={() => onChangeViewMode('split')}
-            className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               viewMode === 'split'
                 ? 'bg-white text-inkmain shadow-sm border border-sheetborder'
                 : 'text-inkmuted hover:text-inkmain'
             }`}
           >
-            <Columns2 className="w-3.5 h-3.5 text-accent" />
+            <Columns2 className="w-3.5 h-3.5 text-accent shrink-0" />
             <span>Visão Dupla (2 Folhas)</span>
           </button>
         </div>
 
-        {/* Sector Filter + Manage Sectors */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-inkmuted" />
+        {/* Sector Filter + Manage Sectors + Add Task aligned in one row */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Filter className="w-3.5 h-3.5 text-inkmuted shrink-0" />
             <select
               aria-label="Filtrar tarefas por setor"
               value={selectedSectorFilter}
               onChange={(e) => onSelectSectorFilter(e.target.value)}
-              className="rounded-lg border border-sheetborder bg-paperbg/60 px-2.5 py-1.5 text-xs font-medium text-inkmain focus:border-accent focus:bg-white focus:outline-none"
+              className="w-[145px] rounded-lg border border-sheetborder bg-paperbg/60 px-2 py-1.5 text-xs font-medium text-inkmain truncate focus:border-accent focus:bg-white focus:outline-none"
             >
               <option value="ALL">Todos os setores</option>
               {sectors.map((sector) => (
@@ -303,10 +305,19 @@ export const ModelToolbar: React.FC<ModelToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenSectorsModal}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sheetborder bg-white px-3 py-1.5 text-xs font-semibold text-inkmain hover:bg-paperbg transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sheetborder bg-white px-2.5 py-1.5 text-xs font-semibold text-inkmain whitespace-nowrap hover:bg-paperbg transition-colors shrink-0"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-accent" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-accent shrink-0" />
             Gerenciar Setores
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAddTaskModal}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:bg-accent-hover transition-colors shadow-sm shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            Adicionar Tarefa
           </button>
         </div>
       </div>

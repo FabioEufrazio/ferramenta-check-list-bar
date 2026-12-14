@@ -7,6 +7,7 @@ import {
   Printer,
   Share2,
   Undo2,
+  Users,
   X,
   AlertCircle,
 } from 'lucide-react';
@@ -21,6 +22,8 @@ import {
   ensureUserInitialized,
   getSharedTemplate,
   importSharedTemplateToUser,
+  isConsultantEmail,
+  listAllClientAccounts,
   renameSectorAcrossModels,
   restoreDefaultSectorsOnly,
   restoreDefaultTemplatesAndSectors,
@@ -32,6 +35,7 @@ import {
 import { DEFAULT_SECTORS, generateId } from './data/defaultSeed';
 import type {
   ChecklistModel,
+  ClientAccountSummary,
   DeletedTaskUndo,
   SharedTemplate,
   SheetKey,
@@ -49,6 +53,7 @@ import { EditTaskModal } from './components/EditTaskModal';
 import { SectorsModal } from './components/SectorsModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ImportSharedModal } from './components/ImportSharedModal';
+import { ClientSelectorModal } from './components/ClientSelectorModal';
 
 type ModelNameDialogMode = 'new' | 'duplicate' | 'rename';
 
@@ -90,6 +95,13 @@ export default function App() {
   } | null>(null);
   const [sectorsModalOpen, setSectorsModalOpen] = useState(false);
   const [addTaskModalOpen, setAddTaskModalOpen] = useState(false);
+
+  // Consultant Mode State (admin remote client management)
+  const [managedClient, setManagedClient] = useState<ClientAccountSummary | null>(null);
+  const [clientSelectorOpen, setClientSelectorOpen] = useState(false);
+  const [clientsList, setClientsList] = useState<ClientAccountSummary[]>([]);
+  const [clientsLoading, setClientsLoading] = useState(false);
+  const [clientsError, setClientsError] = useState<string | null>(null);
 
   // Model Name Modal (New / Duplicate / Rename)
   const [modelNameDialog, setModelNameDialog] = useState<{
@@ -207,23 +219,28 @@ export default function App() {
       } else {
         setProfile(null);
         setModels([]);
+        setManagedClient(null);
+        setClientSelectorOpen(false);
       }
     });
     return () => unsub();
   }, []);
 
-  // Subscribe to user profile and models in real-time
+  const isConsultant = Boolean(user?.emailVerified && isConsultantEmail(user?.email));
+  const targetUserId = isConsultant && managedClient ? managedClient.uid : user?.uid ?? '';
+
+  // Subscribe to target user profile and models in real-time (own account or managed client)
   useEffect(() => {
-    if (!user || initializingAccount) return;
+    if (!targetUserId || initializingAccount) return;
 
     const unsubProfile = subscribeUserProfile(
-      user.uid,
+      targetUserId,
       (prof) => setProfile(prof),
       (err) => setDataError(`Erro ao sincronizar perfil: ${err.message}`)
     );
 
     const unsubModels = subscribeUserModels(
-      user.uid,
+      targetUserId,
       (list) => setModels(list),
       (err) => setDataError(`Erro ao sincronizar modelos: ${err.message}`)
     );
@@ -232,7 +249,44 @@ export default function App() {
       unsubProfile();
       unsubModels();
     };
-  }, [user, initializingAccount]);
+  }, [targetUserId, initializingAccount]);
+
+  const resetLocalWorkspaceState = () => {
+    setModelDrafts({});
+    setUndoToast(null);
+    setSelectedSectorFilter('ALL');
+    setEditingTaskState(null);
+    setDataError(null);
+  };
+
+  const handleOpenClientSelector = async () => {
+    setClientSelectorOpen(true);
+    setClientsLoading(true);
+    setClientsError(null);
+    try {
+      const list = await listAllClientAccounts();
+      setClientsList(list);
+    } catch (err) {
+      console.error(err);
+      setClientsError(
+        'Não foi possível carregar as contas cadastradas. Verifique se as regras do Firestore foram publicadas.'
+      );
+    } finally {
+      setClientsLoading(false);
+    }
+  };
+
+  const handleSelectClient = (client: ClientAccountSummary) => {
+    resetLocalWorkspaceState();
+    setManagedClient(client);
+    showStatusToast(`Modo Consultor: editando a conta de ${client.name}.`);
+  };
+
+  const handleReturnToOwnAccount = () => {
+    resetLocalWorkspaceState();
+    setManagedClient(null);
+    showStatusToast('Você voltou para a sua própria conta.');
+  };
 
   const activeModelId = profile?.activeModelId;
   const activeModel = useMemo(() => {
@@ -309,15 +363,16 @@ export default function App() {
     field: 'responsible' | 'openObservations' | 'closeObservations',
     value: string
   ) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
+    const uid = targetUserId;
     const targetModelId = activeModel.id;
     const writeVersion = setDraftField(targetModelId, field, value);
-    const key = `${targetModelId}_${field}`;
+    const key = `${uid}_${targetModelId}_${field}`;
     if (debounceTimersRef.current[key]) {
       window.clearTimeout(debounceTimersRef.current[key]);
     }
     debounceTimersRef.current[key] = window.setTimeout(() => {
-      updateModel(user.uid, targetModelId, { [field]: value })
+      updateModel(uid, targetModelId, { [field]: value })
         .then(() => {
           clearDraftFieldIfLatest(targetModelId, field, writeVersion);
         })
@@ -348,7 +403,7 @@ export default function App() {
     text: string;
     note: string;
   }) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
     const newTask: Task = {
       id: generateId('task'),
       sector: payload.sector,
@@ -359,11 +414,11 @@ export default function App() {
 
     await runSafeAction(async () => {
       if (payload.sheet === 'open') {
-        await updateModel(user.uid, activeModel.id, {
+        await updateModel(targetUserId, activeModel.id, {
           openTasks: [newTask, ...activeModel.openTasks],
         });
       } else {
-        await updateModel(user.uid, activeModel.id, {
+        await updateModel(targetUserId, activeModel.id, {
           closeTasks: [newTask, ...activeModel.closeTasks],
         });
       }
@@ -374,22 +429,22 @@ export default function App() {
   };
 
   const handleToggleTask = async (sheet: SheetKey, taskId: string) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
     const key = sheet === 'open' ? 'openTasks' : 'closeTasks';
     const nextTasks = activeModel[key].map((t) =>
       t.id === taskId ? { ...t, completed: !t.completed } : t
     );
     await runSafeAction(
-      () => updateModel(user.uid, activeModel.id, { [key]: nextTasks }),
+      () => updateModel(targetUserId, activeModel.id, { [key]: nextTasks }),
       'Erro ao atualizar marcação da tarefa.'
     );
   };
 
   const handleReorderTasks = async (sheet: SheetKey, orderedTasks: Task[]) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
     const key = sheet === 'open' ? 'openTasks' : 'closeTasks';
     await runSafeAction(
-      () => updateModel(user.uid, activeModel.id, { [key]: orderedTasks }),
+      () => updateModel(targetUserId, activeModel.id, { [key]: orderedTasks }),
       'Erro ao reordenar tarefas.'
     );
   };
@@ -399,7 +454,7 @@ export default function App() {
     taskId: string,
     direction: 'up' | 'down'
   ) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
     const key = sheet === 'open' ? 'openTasks' : 'closeTasks';
     const list = [...activeModel[key]];
     const idx = list.findIndex((t) => t.id === taskId);
@@ -408,13 +463,13 @@ export default function App() {
     if (swapIdx < 0 || swapIdx >= list.length) return;
     [list[idx], list[swapIdx]] = [list[swapIdx], list[idx]];
     await runSafeAction(
-      () => updateModel(user.uid, activeModel.id, { [key]: list }),
+      () => updateModel(targetUserId, activeModel.id, { [key]: list }),
       'Erro ao mover tarefa.'
     );
   };
 
   const handleTransferTask = async (fromSheet: SheetKey, taskId: string) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
     const sourceKey = fromSheet === 'open' ? 'openTasks' : 'closeTasks';
     const targetKey = fromSheet === 'open' ? 'closeTasks' : 'openTasks';
     const task = activeModel[sourceKey].find((t) => t.id === taskId);
@@ -424,7 +479,7 @@ export default function App() {
     const nextTarget = [...activeModel[targetKey], task];
 
     await runSafeAction(async () => {
-      await updateModel(user.uid, activeModel.id, {
+      await updateModel(targetUserId, activeModel.id, {
         [sourceKey]: nextSource,
         [targetKey]: nextTarget,
       });
@@ -440,7 +495,7 @@ export default function App() {
     text: string;
     note: string;
   }) => {
-    if (!user || !activeModel || !editingTaskState) return;
+    if (!targetUserId || !activeModel || !editingTaskState) return;
     const key = editingTaskState.sheet === 'open' ? 'openTasks' : 'closeTasks';
     const nextTasks = activeModel[key].map((t) =>
       t.id === updated.id
@@ -448,14 +503,14 @@ export default function App() {
         : t
     );
     await runSafeAction(async () => {
-      await updateModel(user.uid, activeModel.id, { [key]: nextTasks });
+      await updateModel(targetUserId, activeModel.id, { [key]: nextTasks });
       setEditingTaskState(null);
       showStatusToast('Procedimento atualizado.');
     }, 'Erro ao salvar alterações do procedimento.');
   };
 
   const handleDeleteTask = async (sheet: SheetKey, taskId: string) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
     const key = sheet === 'open' ? 'openTasks' : 'closeTasks';
     const list = activeModel[key];
     const index = list.findIndex((t) => t.id === taskId);
@@ -465,7 +520,7 @@ export default function App() {
     const nextTasks = list.filter((t) => t.id !== taskId);
 
     await runSafeAction(async () => {
-      await updateModel(user.uid, activeModel.id, { [key]: nextTasks });
+      await updateModel(targetUserId, activeModel.id, { [key]: nextTasks });
 
       // Show Undo toast for 5 seconds
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
@@ -482,7 +537,7 @@ export default function App() {
   };
 
   const handleUndoDeleteTask = async () => {
-    if (!user || !undoToast) return;
+    if (!targetUserId || !undoToast) return;
     const targetModel = models.find((m) => m.id === undoToast.modelId);
     if (!targetModel) {
       setUndoToast(null);
@@ -497,7 +552,7 @@ export default function App() {
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
     setUndoToast(null);
     await runSafeAction(async () => {
-      await updateModel(user.uid, targetModel.id, { [key]: nextTasks });
+      await updateModel(targetUserId, targetModel.id, { [key]: nextTasks });
       showStatusToast('Tarefa restaurada.');
     }, 'Erro ao restaurar tarefa.');
   };
@@ -510,18 +565,18 @@ export default function App() {
 
   const handleSubmitModelNameDialog = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !activeModel || !modelNameDialog || !modelNameInput.trim()) return;
+    if (!targetUserId || !activeModel || !modelNameDialog || !modelNameInput.trim()) return;
     setModelNameBusy(true);
     try {
       const name = modelNameInput.trim();
       if (modelNameDialog.mode === 'new') {
-        await createBlankModel(user.uid, name);
+        await createBlankModel(targetUserId, name);
         showStatusToast(`Modelo “${name}” criado em branco.`);
       } else if (modelNameDialog.mode === 'duplicate') {
-        await duplicateModel(user.uid, activeModel, name);
+        await duplicateModel(targetUserId, activeModel, name);
         showStatusToast(`Modelo duplicado como “${name}”.`);
       } else {
-        await updateModel(user.uid, activeModel.id, { modelName: name });
+        await updateModel(targetUserId, activeModel.id, { modelName: name });
         showStatusToast('Nome do modelo atualizado.');
       }
       setModelNameDialog(null);
@@ -558,7 +613,7 @@ export default function App() {
   };
 
   const handleRequestDeleteModel = () => {
-    if (!user || !activeModel || models.length <= 1) return;
+    if (!targetUserId || !activeModel || models.length <= 1) return;
     const fallback = models.find((m) => m.id !== activeModel.id);
     if (!fallback) return;
 
@@ -568,14 +623,14 @@ export default function App() {
       confirmLabel: 'Excluir Modelo',
       danger: true,
       action: async () => {
-        await deleteModel(user.uid, activeModel.id, fallback.id);
+        await deleteModel(targetUserId, activeModel.id, fallback.id);
         showStatusToast('Modelo excluído.');
       },
     });
   };
 
   const handleRequestRestoreDefaults = () => {
-    if (!user) return;
+    if (!targetUserId) return;
     setConfirmState({
       title: 'Restaurar Padrões de Consultoria',
       description:
@@ -583,7 +638,7 @@ export default function App() {
       confirmLabel: 'Restaurar Padrões',
       danger: true,
       action: async () => {
-        await restoreDefaultTemplatesAndSectors(user.uid);
+        await restoreDefaultTemplatesAndSectors(targetUserId);
         setSelectedSectorFilter('ALL');
         showStatusToast('Modelos e setores padrão restaurados.');
       },
@@ -592,17 +647,17 @@ export default function App() {
 
   // Sector Actions
   const handleAddSector = async (name: string) => {
-    if (!user) return;
+    if (!targetUserId) return;
     await runSafeAction(async () => {
-      await updateUserPreferences(user.uid, { sectors: [...sectors, name] });
+      await updateUserPreferences(targetUserId, { sectors: [...sectors, name] });
       showStatusToast(`Setor “${name}” adicionado.`);
     }, 'Erro ao adicionar setor.');
   };
 
   const handleRenameSector = async (oldName: string, newName: string) => {
-    if (!user) return;
+    if (!targetUserId) return;
     await runSafeAction(async () => {
-      await renameSectorAcrossModels(user.uid, sectors, oldName, newName, models);
+      await renameSectorAcrossModels(targetUserId, sectors, oldName, newName, models);
       if (selectedSectorFilter === oldName) {
         setSelectedSectorFilter(newName);
       }
@@ -611,13 +666,13 @@ export default function App() {
   };
 
   const handleReorderSector = async (index: number, direction: 'up' | 'down') => {
-    if (!user) return;
+    if (!targetUserId) return;
     const swapIdx = direction === 'up' ? index - 1 : index + 1;
     if (swapIdx < 0 || swapIdx >= sectors.length) return;
     const next = [...sectors];
     [next[index], next[swapIdx]] = [next[swapIdx], next[index]];
     await runSafeAction(
-      () => updateUserPreferences(user.uid, { sectors: next }),
+      () => updateUserPreferences(targetUserId, { sectors: next }),
       'Erro ao reordenar setores.'
     );
   };
@@ -627,7 +682,7 @@ export default function App() {
     linkedCount: number,
     fallbackSector: string
   ) => {
-    if (!user) return;
+    if (!targetUserId) return;
     const migrationNote =
       linkedCount > 0
         ? `\n\nExistem ${linkedCount} ${
@@ -642,7 +697,7 @@ export default function App() {
       danger: true,
       action: async () => {
         await deleteSectorAndMigrateTasks(
-          user.uid,
+          targetUserId,
           sectors,
           sectorName,
           fallbackSector,
@@ -661,7 +716,7 @@ export default function App() {
   };
 
   const handleRequestRestoreDefaultSectors = () => {
-    if (!user) return;
+    if (!targetUserId) return;
     setConfirmState({
       title: 'Restaurar Setores Padrão',
       description:
@@ -669,7 +724,7 @@ export default function App() {
       confirmLabel: 'Restaurar Setores',
       danger: false,
       action: async () => {
-        await restoreDefaultSectorsOnly(user.uid, models);
+        await restoreDefaultSectorsOnly(targetUserId, models);
         showStatusToast('Setores padrão restaurados.');
       },
     });
@@ -690,10 +745,11 @@ export default function App() {
   };
 
   const handleDateChange = (nextDate: string) => {
-    if (!user || !activeModel) return;
+    if (!targetUserId || !activeModel) return;
+    const uid = targetUserId;
     const targetModelId = activeModel.id;
     const writeVersion = setDraftField(targetModelId, 'date', nextDate);
-    updateModel(user.uid, targetModelId, { date: nextDate })
+    updateModel(uid, targetModelId, { date: nextDate })
       .then(() => {
         clearDraftFieldIfLatest(targetModelId, 'date', writeVersion);
       })
@@ -762,7 +818,7 @@ export default function App() {
 
     setImportingShared(true);
     try {
-      await importSharedTemplateToUser(user.uid, sectors, sharedTemplate);
+      await importSharedTemplateToUser(targetUserId || user.uid, sectors, sharedTemplate);
       setImportHiddenForAuth(false);
       setShareId(null);
       setSharedTemplate(null);
@@ -850,15 +906,49 @@ export default function App() {
   return (
     <div className="min-h-screen bg-paperbg flex flex-col">
       <Header
-        userName={profile?.name || user.displayName || ''}
-        userEmail={profile?.email || user.email || ''}
+        userName={user.displayName || (!managedClient ? profile?.name : '') || 'Usuário'}
+        userEmail={user.email || ''}
         canExport={Boolean(activeModel)}
+        isConsultant={isConsultant}
+        isManagingClient={Boolean(managedClient)}
+        onOpenClientSelector={handleOpenClientSelector}
         onPrint={handlePrintPdf}
         onExportPdf={handleExportPdf}
         onLogout={() => auth && signOut(auth)}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {isConsultant && managedClient && (
+          <div className="rounded-xl border border-accent/40 bg-accent-soft/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Users className="w-4 h-4 text-accent shrink-0" />
+              <p className="text-xs sm:text-sm text-inkmain truncate">
+                <strong className="text-accent-hover">Modo Consultor ativo</strong> — Editando a
+                conta de <strong>{managedClient.name}</strong>{' '}
+                {managedClient.email && (
+                  <span className="text-inkmuted">({managedClient.email})</span>
+                )}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenClientSelector}
+                className="rounded-lg border border-accent/35 bg-white px-3 py-1.5 text-xs font-semibold text-inkmain hover:bg-paperbg transition-colors"
+              >
+                Trocar Cliente
+              </button>
+              <button
+                type="button"
+                onClick={handleReturnToOwnAccount}
+                className="rounded-lg bg-inkmain px-3 py-1.5 text-xs font-semibold text-white hover:bg-inkmain/90 transition-colors"
+              >
+                Voltar para minha conta
+              </button>
+            </div>
+          </div>
+        )}
+
         {dataError && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-2">
             <span>{dataError}</span>
@@ -894,13 +984,13 @@ export default function App() {
               selectedSectorFilter={effectiveSectorFilter}
               onSelectModel={(modelId) =>
                 runSafeAction(
-                  () => updateUserPreferences(user.uid, { activeModelId: modelId }),
+                  () => updateUserPreferences(targetUserId, { activeModelId: modelId }),
                   'Erro ao alternar modelo.'
                 )
               }
               onChangeViewMode={(mode) =>
                 runSafeAction(
-                  () => updateUserPreferences(user.uid, { viewMode: mode }),
+                  () => updateUserPreferences(targetUserId, { viewMode: mode }),
                   'Erro ao salvar modo de visualização.'
                 )
               }
@@ -917,7 +1007,7 @@ export default function App() {
               onShareModel={handleShareModel}
               onClearChecks={() =>
                 runSafeAction(async () => {
-                  await clearModelChecks(user.uid, activeModel);
+                  await clearModelChecks(targetUserId, activeModel);
                   showStatusToast('Todas as marcações das 2 folhas foram limpas.');
                 }, 'Erro ao limpar marcações.')
               }
@@ -990,6 +1080,22 @@ export default function App() {
           </>
         )}
       </main>
+
+      {/* Consultant Client Selector Modal */}
+      {isConsultant && (
+        <ClientSelectorModal
+          key={clientSelectorOpen ? 'clients-open' : 'clients-closed'}
+          isOpen={clientSelectorOpen}
+          loading={clientsLoading}
+          error={clientsError}
+          clients={clientsList}
+          ownUid={user.uid}
+          activeClientUid={targetUserId}
+          onSelectOwnAccount={handleReturnToOwnAccount}
+          onSelectClient={handleSelectClient}
+          onClose={() => setClientSelectorOpen(false)}
+        />
+      )}
 
       {/* Add Task Modal (stays open for batch entry; closes on X or full outside click) */}
       <AddTaskForm

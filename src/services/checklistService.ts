@@ -19,11 +19,19 @@ import { db } from './firebase';
 import { createDefaultModels, DEFAULT_SECTORS, generateId } from '../data/defaultSeed';
 import type {
   ChecklistModel,
+  ClientAccountSummary,
   SharedTemplate,
   Task,
   UserProfile,
   ViewMode,
 } from '../types/checklist';
+
+export const CONSULTANT_EMAIL = 'fabioeufrazio20@gmail.com';
+
+export function isConsultantEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === CONSULTANT_EMAIL;
+}
 
 function requireDb() {
   if (!db) {
@@ -486,4 +494,24 @@ export async function importSharedTemplateToUser(
 
   await batch.commit();
   return modelRef.id;
+}
+
+/**
+ * Lists all registered user accounts for the authorized consultant.
+ */
+export async function listAllClientAccounts(): Promise<ClientAccountSummary[]> {
+  const firestore = requireDb();
+  const snap = await getDocs(collection(firestore, 'users'));
+  const clients: ClientAccountSummary[] = snap.docs.map((docSnap) => {
+    const data = docSnap.data();
+    return {
+      uid: docSnap.id,
+      name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : 'Usuário sem nome',
+      email: typeof data.email === 'string' ? data.email.trim() : '',
+    };
+  });
+
+  return clients.sort((a, b) =>
+    (a.name || a.email).localeCompare(b.name || b.email, 'pt-BR', { sensitivity: 'base' })
+  );
 }

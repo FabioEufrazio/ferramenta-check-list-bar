@@ -1,12 +1,18 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Cada usuário acessa apenas seus próprios dados e modelos
+    function isConsultant() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'fabioeufrazio20@gmail.com';
+    }
+
+    // Cada usuário acessa apenas seus próprios dados e modelos; o consultor autorizado também pode gerenciar remotamente
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if request.auth != null && (request.auth.uid == userId || isConsultant());
 
       match /models/{modelId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if request.auth != null && (request.auth.uid == userId || isConsultant());
       }
     }
 

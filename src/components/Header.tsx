@@ -1,10 +1,13 @@
 import React from 'react';
-import { ClipboardCheck, FileDown, LogOut, Printer } from 'lucide-react';
+import { ClipboardCheck, FileDown, LogOut, Printer, Users } from 'lucide-react';
 
 interface HeaderProps {
   userName: string;
   userEmail: string;
   canExport: boolean;
+  isConsultant?: boolean;
+  isManagingClient?: boolean;
+  onOpenClientSelector?: () => void;
   onPrint: () => void;
   onExportPdf: () => void;
   onLogout: () => void;
@@ -14,6 +17,9 @@ export const Header: React.FC<HeaderProps> = ({
   userName,
   userEmail,
   canExport,
+  isConsultant = false,
+  isManagingClient = false,
+  onOpenClientSelector,
   onPrint,
   onExportPdf,
   onLogout,
@@ -38,6 +44,22 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Actions + User */}
         <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+          {isConsultant && onOpenClientSelector && (
+            <button
+              type="button"
+              onClick={onOpenClientSelector}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm font-semibold transition-colors ${
+                isManagingClient
+                  ? 'border-accent bg-accent-soft text-accent-hover hover:bg-accent-soft/80'
+                  : 'border-sheetborder bg-white text-inkmain hover:bg-paperbg'
+              }`}
+              title="Gerenciar contas de clientes remotamente"
+            >
+              <Users className="w-4 h-4 text-accent" />
+              <span>Modo Consultor</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onPrint}

@@ -48,3 +48,9 @@ export interface DeletedTaskUndo {
   task: Task;
   index: number;
 }
+
+export interface ClientAccountSummary {
+  uid: string;
+  name: string;
+  email: string;
+}

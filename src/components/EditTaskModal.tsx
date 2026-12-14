@@ -7,6 +7,7 @@ interface EditTaskModalProps {
   sheet: SheetKey;
   task: Task | null;
   sectors: string[];
+  managedClientName?: string | null;
   onClose: () => void;
   onSave: (updated: { id: string; sector: string; text: string; note: string }) => void;
   onOpenSectorsModal: () => void;
@@ -17,6 +18,7 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
   sheet,
   task,
   sectors,
+  managedClientName = null,
   onClose,
   onSave,
   onOpenSectorsModal,
@@ -52,9 +54,16 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
       <div className="bg-white border border-sheetborder rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-5 py-4 border-b border-sheetborder flex items-center justify-between">
           <div>
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent-soft text-accent">
-              {sheet === 'open' ? 'FOLHA 01 · ABERTURA' : 'FOLHA 02 · FECHAMENTO'}
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent-soft text-accent">
+                {sheet === 'open' ? 'FOLHA 01 · ABERTURA' : 'FOLHA 02 · FECHAMENTO'}
+              </span>
+              {managedClientName && (
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-300">
+                  Cliente: {managedClientName}
+                </span>
+              )}
+            </div>
             <h3 id="edit-task-title" className="text-base font-bold text-inkmain mt-1">
               Editar Procedimento
             </h3>

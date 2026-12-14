@@ -6,6 +6,7 @@ interface AddTaskFormProps {
   isOpen: boolean;
   sectors: string[];
   viewMode: ViewMode;
+  managedClientName?: string | null;
   onClose: () => void;
   onAddTask: (payload: {
     sheet: SheetKey;
@@ -20,6 +21,7 @@ export const AddTaskForm: React.FC<AddTaskFormProps> = ({
   isOpen,
   sectors,
   viewMode,
+  managedClientName = null,
   onClose,
   onAddTask,
   onOpenSectorsModal,
@@ -85,9 +87,16 @@ export const AddTaskForm: React.FC<AddTaskFormProps> = ({
         {/* Header */}
         <div className="px-5 py-4 border-b border-sheetborder flex items-start justify-between gap-3">
           <div>
-            <h2 id="add-task-modal-title" className="text-base font-bold text-inkmain">
-              Adicionar Novo Procedimento
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 id="add-task-modal-title" className="text-base font-bold text-inkmain">
+                Adicionar Novo Procedimento
+              </h2>
+              {managedClientName && (
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-300">
+                  Cliente: {managedClientName}
+                </span>
+              )}
+            </div>
             <p className="text-xs text-inkmuted mt-0.5">
               Adicione quantas tarefas precisar em sequência; feche no X ao terminar.
             </p>

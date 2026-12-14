@@ -7,7 +7,6 @@ import {
   Printer,
   Share2,
   Undo2,
-  Users,
   X,
   AlertCircle,
 } from 'lucide-react';
@@ -910,7 +909,7 @@ export default function App() {
         userEmail={user.email || ''}
         canExport={Boolean(activeModel)}
         isConsultant={isConsultant}
-        isManagingClient={Boolean(managedClient)}
+        managedClient={managedClient}
         onOpenClientSelector={handleOpenClientSelector}
         onPrint={handlePrintPdf}
         onExportPdf={handleExportPdf}
@@ -918,37 +917,6 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-        {isConsultant && managedClient && (
-          <div className="rounded-xl border border-accent/40 bg-accent-soft/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Users className="w-4 h-4 text-accent shrink-0" />
-              <p className="text-xs sm:text-sm text-inkmain truncate">
-                <strong className="text-accent-hover">Modo Consultor ativo</strong> — Editando a
-                conta de <strong>{managedClient.name}</strong>{' '}
-                {managedClient.email && (
-                  <span className="text-inkmuted">({managedClient.email})</span>
-                )}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleOpenClientSelector}
-                className="rounded-lg border border-accent/35 bg-white px-3 py-1.5 text-xs font-semibold text-inkmain hover:bg-paperbg transition-colors"
-              >
-                Trocar Cliente
-              </button>
-              <button
-                type="button"
-                onClick={handleReturnToOwnAccount}
-                className="rounded-lg bg-inkmain px-3 py-1.5 text-xs font-semibold text-white hover:bg-inkmain/90 transition-colors"
-              >
-                Voltar para minha conta
-              </button>
-            </div>
-          </div>
-        )}
-
         {dataError && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-2">
             <span>{dataError}</span>
@@ -1103,6 +1071,7 @@ export default function App() {
         isOpen={addTaskModalOpen}
         sectors={sectors}
         viewMode={viewMode}
+        managedClientName={isConsultant ? managedClient?.name ?? null : null}
         onClose={() => setAddTaskModalOpen(false)}
         onAddTask={handleAddTask}
         onOpenSectorsModal={() => setSectorsModalOpen(true)}
@@ -1115,6 +1084,7 @@ export default function App() {
         sheet={editingTaskState?.sheet || 'open'}
         task={editingTaskState?.task || null}
         sectors={sectors}
+        managedClientName={isConsultant ? managedClient?.name ?? null : null}
         onClose={() => setEditingTaskState(null)}
         onSave={handleSaveEditedTask}
         onOpenSectorsModal={() => setSectorsModalOpen(true)}

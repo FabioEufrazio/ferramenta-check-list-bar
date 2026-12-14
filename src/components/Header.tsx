@@ -1,12 +1,13 @@
 import React from 'react';
 import { ClipboardCheck, FileDown, LogOut, Printer, Users } from 'lucide-react';
+import type { ClientAccountSummary } from '../types/checklist';
 
 interface HeaderProps {
   userName: string;
   userEmail: string;
   canExport: boolean;
   isConsultant?: boolean;
-  isManagingClient?: boolean;
+  managedClient?: ClientAccountSummary | null;
   onOpenClientSelector?: () => void;
   onPrint: () => void;
   onExportPdf: () => void;
@@ -18,12 +19,13 @@ export const Header: React.FC<HeaderProps> = ({
   userEmail,
   canExport,
   isConsultant = false,
-  isManagingClient = false,
+  managedClient = null,
   onOpenClientSelector,
   onPrint,
   onExportPdf,
   onLogout,
 }) => {
+  const isManagingClient = Boolean(isConsultant && managedClient);
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-sheetborder [transform:translateZ(0)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -50,12 +52,12 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenClientSelector}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm font-semibold transition-colors ${
                 isManagingClient
-                  ? 'border-accent bg-accent-soft text-accent-hover hover:bg-accent-soft/80'
+                  ? 'border-purple-400 bg-purple-50 text-purple-900 hover:bg-purple-100'
                   : 'border-sheetborder bg-white text-inkmain hover:bg-paperbg'
               }`}
               title="Gerenciar contas de clientes remotamente"
             >
-              <Users className="w-4 h-4 text-accent" />
+              <Users className={`w-4 h-4 ${isManagingClient ? 'text-purple-700' : 'text-accent'}`} />
               <span>Modo Consultor</span>
             </button>
           )}
@@ -103,6 +105,22 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Always-visible sticky purple consultant strip when editing a client account */}
+      {isConsultant && managedClient && (
+        <div className="bg-purple-100 border-t border-purple-300">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-2 min-w-0">
+            <Users className="w-4 h-4 text-purple-700 shrink-0" />
+            <p className="text-xs sm:text-sm text-purple-950 truncate">
+              <strong className="text-purple-800">Modo Consultor</strong> · Editando:{' '}
+              <strong>{managedClient.name}</strong>
+              {managedClient.email && (
+                <span className="text-purple-700"> ({managedClient.email})</span>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
     </header>
   );
 };
